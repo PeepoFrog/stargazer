@@ -9,8 +9,8 @@ import (
 
 func TestProfilesAreAvailable(t *testing.T) {
 	got := Profiles()
-	if len(got) != 4 {
-		t.Fatalf("wanted 4 profiles, got %d", len(got))
+	if len(got) != 5 {
+		t.Fatalf("wanted 5 profiles, got %d", len(got))
 	}
 	for _, item := range got {
 		p, err := Lookup(item.Name)
@@ -104,5 +104,27 @@ func TestAutoStretchProfileAndOverrides(t *testing.T) {
 	manual = renderflow.Preset{AutoStretch: true, AutoStretchTarget: 1.2}
 	if _, err = Resolve("jwst_auto_v1", manual, map[string]bool{"auto-stretch": true, "auto-stretch-target": true}); err == nil {
 		t.Fatal("expected invalid auto stretch target")
+	}
+}
+
+func TestBackgroundProfileAndOverrides(t *testing.T) {
+	p, err := Lookup("jwst_auto_bg_v1")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !p.BackgroundNeutralize || p.BackgroundStrength != 0.70 || !p.AutoStretch || !p.SaveStats {
+		t.Fatalf("unexpected profile values: %+v", p)
+	}
+	manual := renderflow.Preset{BackgroundNeutralize: false, BackgroundStrength: 0.3}
+	p, err = Resolve("jwst_auto_bg_v1", manual, map[string]bool{"background-neutralize": true, "background-strength": true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if p.BackgroundNeutralize || p.BackgroundStrength != 0.3 {
+		t.Fatalf("expected explicit background overrides: %+v", p)
+	}
+	manual.BackgroundStrength = 1.3
+	if _, err := Resolve("jwst_auto_bg_v1", manual, map[string]bool{"background-strength": true}); err == nil {
+		t.Fatal("expected validation failure")
 	}
 }

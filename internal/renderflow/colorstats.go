@@ -31,6 +31,7 @@ type ColorStatistics struct {
 	AutoWB         bool                         `json:"auto_wb_enabled"`
 	GreenSuppress  float64                      `json:"green_suppress"`
 	AutoStretch    AutoStretchStatistics        `json:"auto_stretch"`
+	Background     BackgroundStatistics         `json:"background_neutralization"`
 }
 
 type channelAccumulator struct {

@@ -29,11 +29,13 @@ type Preset struct {
 	BHigh float64 `json:"b_high"`
 	BGain float64 `json:"b_gain"`
 
-	AutoWB            bool    `json:"auto_wb"`
-	GreenSuppress     float64 `json:"green_suppress"`
-	SaveStats         bool    `json:"save_stats"`
-	AutoStretch       bool    `json:"auto_stretch"`
-	AutoStretchTarget float64 `json:"auto_stretch_target"`
+	AutoWB               bool    `json:"auto_wb"`
+	GreenSuppress        float64 `json:"green_suppress"`
+	SaveStats            bool    `json:"save_stats"`
+	AutoStretch          bool    `json:"auto_stretch"`
+	AutoStretchTarget    float64 `json:"auto_stretch_target"`
+	BackgroundNeutralize bool    `json:"background_neutralize"`
+	BackgroundStrength   float64 `json:"background_strength"`
 }
 
 type GrayImage struct {
@@ -323,6 +325,9 @@ func RenderPresetWithStats(red, green, blue GrayImage, p Preset) (*image.RGBA, C
 		len(green.Pix) != len(red.Pix) || len(blue.Pix) != len(red.Pix) {
 		return nil, ColorStatistics{}, errors.New("invalid image dimensions or pixel data")
 	}
+	if !finite(p.BackgroundStrength) || p.BackgroundStrength < 0 || p.BackgroundStrength > 1 {
+		return nil, ColorStatistics{}, errors.New("background strength must be in [0,1]")
+	}
 	if p.RGain < 0 || p.GGain < 0 || p.BGain < 0 {
 		return nil, ColorStatistics{}, errors.New("RGB gains must be non-negative")
 	}
@@ -359,6 +364,9 @@ func RenderPresetWithStats(red, green, blue GrayImage, p Preset) (*image.RGBA, C
 		manual[2] * auto[2],
 	}
 	greenSuppress := clamp(p.GreenSuppress, 0, 1)
+	images := [3]GrayImage{red, green, blue}
+	bounds := [3]StretchBounds{stretch.Bounds["red"], stretch.Bounds["green"], stretch.Bounds["blue"]}
+	backgroundStats, backgroundOffsets := estimateBackground(images, bounds, p, stretch.Gamma, effective, greenSuppress)
 
 	stats := ColorStatistics{
 		PixelCount:     len(red.Pix),
@@ -373,6 +381,7 @@ func RenderPresetWithStats(red, green, blue GrayImage, p Preset) (*image.RGBA, C
 		AutoWB:         p.AutoWB,
 		GreenSuppress:  greenSuppress,
 		AutoStretch:    stretch,
+		Background:     backgroundStats,
 	}
 
 	var beforeAcc, afterAcc [3]channelAccumulator
@@ -380,18 +389,17 @@ func RenderPresetWithStats(red, green, blue GrayImage, p Preset) (*image.RGBA, C
 	for y := 0; y < red.H; y++ {
 		for x := 0; x < red.W; x++ {
 			i := y*red.W + x
-			rgb := [3]float64{
-				applyAutoTone(applyStretch(normalize(red.Pix[i], rLo, rHi), p.Mode), stretch.Gamma),
-				applyAutoTone(applyStretch(normalize(green.Pix[i], gLo, gHi), p.Mode), stretch.Gamma),
-				applyAutoTone(applyStretch(normalize(blue.Pix[i], bLo, bHi), p.Mode), stretch.Gamma),
+			before, rgb := transformedRGBAt(images, bounds, p.Mode, stretch.Gamma, effective, greenSuppress, i)
+			for c := range before {
+				beforeAcc[c].add(before[c], false)
 			}
-			for c := range rgb {
-				beforeAcc[c].add(rgb[c], false)
-				rgb[c] *= effective[c]
-			}
-			if greenSuppress > 0 {
-				excessGreen := math.Max(0, rgb[1]-(rgb[0]+rgb[2])/2)
-				rgb[1] -= excessGreen * greenSuppress
+			if backgroundStats.Applied {
+				// Keep black and unexposed FITS mosaic footprints black.
+				if blankFootprint(images, i) || (rgb[0] <= 0 && rgb[1] <= 0 && rgb[2] <= 0) {
+					rgb = [3]float64{}
+				} else {
+					rgb = neutralizeBackground(rgb, backgroundOffsets)
+				}
 			}
 
 			// Measure the actual encoded values, plus clipping prior to encoding.

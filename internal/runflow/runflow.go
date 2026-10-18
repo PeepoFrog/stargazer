@@ -48,22 +48,24 @@ type Result struct {
 
 func DefaultPreset() renderflow.Preset {
 	return renderflow.Preset{
-		Name:              "default_v1",
-		Mode:              "sqrt",
-		RLow:              0.20,
-		RHigh:             99.7,
-		RGain:             1.00,
-		GLow:              0.30,
-		GHigh:             99.3,
-		GGain:             1.00,
-		BLow:              0.20,
-		BHigh:             99.7,
-		BGain:             1.10,
-		AutoWB:            true,
-		GreenSuppress:     0.35,
-		SaveStats:         true,
-		AutoStretch:       false,
-		AutoStretchTarget: 0.40,
+		Name:                 "default_v1",
+		Mode:                 "sqrt",
+		RLow:                 0.20,
+		RHigh:                99.7,
+		RGain:                1.00,
+		GLow:                 0.30,
+		GHigh:                99.3,
+		GGain:                1.00,
+		BLow:                 0.20,
+		BHigh:                99.7,
+		BGain:                1.10,
+		AutoWB:               true,
+		GreenSuppress:        0.35,
+		SaveStats:            true,
+		AutoStretch:          false,
+		AutoStretchTarget:    0.40,
+		BackgroundNeutralize: false,
+		BackgroundStrength:   0.70,
 	}
 }
 
@@ -194,6 +196,12 @@ func RunCandidate(req RunRequest) (Result, error) {
 			log.Printf("Auto Stretch %s: raw FITS low=%.6g high=%.6g (masked zeros=%t)",
 				channel, bounds.LowRaw, bounds.HighRaw, bounds.MaskedZeros)
 		}
+	}
+	if stats.Background.Enabled {
+		log.Printf("Background Neutralization: %s; selected=%d/%d; RGB=(%.3f, %.3f, %.3f); offsets=(%.3f, %.3f, %.3f)",
+			stats.Background.Status, stats.Background.SelectedPixels, stats.Background.SampledPixels,
+			stats.Background.EstimatedRGB["red"], stats.Background.EstimatedRGB["green"], stats.Background.EstimatedRGB["blue"],
+			stats.Background.OffsetsSubtracted["red"], stats.Background.OffsetsSubtracted["green"], stats.Background.OffsetsSubtracted["blue"])
 	}
 	log.Printf("Color stats means (before -> after, normalized 0..1): R %.3f -> %.3f, G %.3f -> %.3f, B %.3f -> %.3f",
 		stats.Before["red"].Mean, stats.After["red"].Mean,
