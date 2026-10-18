@@ -243,7 +243,10 @@ func MustRun(opts cli.Options) Result {
 	}
 
 	clientSet := clients.New()
-	preset := presetflow.Build(opts)
+	preset, err := presetflow.Build(opts)
+	if err != nil {
+		panic(err)
+	}
 
 	searchResult := searchflow.MustSearch(
 		clientSet.Meta,

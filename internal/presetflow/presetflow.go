@@ -5,8 +5,8 @@ import (
 	"github.com/PeepFrog/datastsciparser/internal/renderflow"
 )
 
-func Build(opts cli.Options) renderflow.Preset {
-	return renderflow.Preset{
+func Build(opts cli.Options) (renderflow.Preset, error) {
+	manual := renderflow.Preset{
 		Name:          opts.PresetName,
 		Mode:          opts.StretchMode,
 		RLow:          opts.RLow,
@@ -22,4 +22,5 @@ func Build(opts cli.Options) renderflow.Preset {
 		GreenSuppress: opts.GreenSuppress,
 		SaveStats:     opts.SaveStats,
 	}
+	return Resolve(opts.Profile, manual, opts.ExplicitRenderFlags)
 }

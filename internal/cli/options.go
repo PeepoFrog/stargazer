@@ -17,8 +17,11 @@ type Options struct {
 	OutDir    string
 	Verbose   bool
 
-	PresetName  string
-	StretchMode string
+	PresetName          string
+	StretchMode         string
+	Profile             string
+	ListProfiles        bool
+	ExplicitRenderFlags map[string]bool
 
 	RGain         float64
 	GGain         float64
@@ -49,6 +52,8 @@ func MustParseOptions() Options {
 	outDir := flag.String("out", "./cli_output", "output directory")
 	verbose := flag.Bool("verbose", false, "verbose HTTP logs")
 
+	profile := flag.String("profile", "", "built-in rendering profile (use -list-profiles to see options)")
+	listProfiles := flag.Bool("list-profiles", false, "list rendering profiles and exit")
 	presetName := flag.String("preset-name", "default_v1", "preset name written to metadata/output filename")
 	stretchMode := flag.String("mode", "sqrt", "stretch mode: linear, sqrt, log, asinh")
 
@@ -72,6 +77,9 @@ func MustParseOptions() Options {
 
 	flag.Parse()
 
+	explicit := make(map[string]bool)
+	flag.Visit(func(f *flag.Flag) { explicit[f.Name] = true })
+
 	opts := Options{
 		Source: strings.TrimSpace(*source),
 
@@ -82,8 +90,11 @@ func MustParseOptions() Options {
 		OutDir:    *outDir,
 		Verbose:   *verbose,
 
-		PresetName:  *presetName,
-		StretchMode: *stretchMode,
+		PresetName:          *presetName,
+		StretchMode:         *stretchMode,
+		Profile:             *profile,
+		ListProfiles:        *listProfiles,
+		ExplicitRenderFlags: explicit,
 
 		RGain:         *rGain,
 		GGain:         *gGain,
@@ -109,6 +120,9 @@ func MustParseOptions() Options {
 }
 
 func validateOrExit(opts Options) {
+	if opts.ListProfiles {
+		return
+	}
 	if opts.Source == "" {
 		flag.Usage()
 		log.Fatal("please specify -source jwst or -source hst")

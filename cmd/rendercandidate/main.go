@@ -2,10 +2,12 @@ package main
 
 import (
 	"flag"
+	"fmt"
 	"log"
 	"strings"
 
 	"github.com/PeepFrog/datastsciparser/internal/catalogdb"
+	"github.com/PeepFrog/datastsciparser/internal/presetflow"
 	"github.com/PeepFrog/datastsciparser/internal/renderflow"
 	"github.com/PeepFrog/datastsciparser/internal/runflow"
 	"github.com/PeepFrog/datastsciparser/internal/userdatapath"
@@ -13,11 +15,13 @@ import (
 
 func main() {
 	var (
-		source     = flag.String("source", "jwst", "data source: jwst|hst")
-		target     = flag.String("target", "", "exact catalog target name")
-		outDir     = flag.String("out", "./cli_output", "output directory")
-		presetName = flag.String("preset-name", "default_v1", "preset name")
-		mode       = flag.String("mode", "sqrt", "stretch mode: linear, sqrt, log, asinh")
+		source       = flag.String("source", "jwst", "data source: jwst|hst")
+		target       = flag.String("target", "", "exact catalog target name")
+		outDir       = flag.String("out", "./cli_output", "output directory")
+		profile      = flag.String("profile", "", "built-in rendering profile (use -list-profiles)")
+		listProfiles = flag.Bool("list-profiles", false, "list rendering profiles and exit")
+		presetName   = flag.String("preset-name", "default_v1", "preset name")
+		mode         = flag.String("mode", "sqrt", "stretch mode: linear, sqrt, log, asinh")
 
 		rGain         = flag.Float64("r-gain", 1.00, "red channel gain")
 		gGain         = flag.Float64("g-gain", 1.00, "green channel gain")
@@ -34,6 +38,12 @@ func main() {
 		bHigh = flag.Float64("b-high", 99.7, "blue upper percentile")
 	)
 	flag.Parse()
+	if *listProfiles {
+		for _, profile := range presetflow.Profiles() {
+			fmt.Printf("%s: %s\n", profile.Name, profile.Description)
+		}
+		return
+	}
 
 	if strings.TrimSpace(*target) == "" {
 		log.Fatal("missing required -target")
@@ -85,7 +95,7 @@ func main() {
 		rec.BlueDataURL,
 	)
 
-	preset := renderflow.Preset{
+	manual := renderflow.Preset{
 		Name:          *presetName,
 		Mode:          *mode,
 		RLow:          *rLow,
@@ -101,6 +111,14 @@ func main() {
 		GreenSuppress: *greenSuppress,
 		SaveStats:     *saveStats,
 	}
+
+	explicit := make(map[string]bool)
+	flag.Visit(func(f *flag.Flag) { explicit[f.Name] = true })
+	preset, err := presetflow.Resolve(*profile, manual, explicit)
+	if err != nil {
+		log.Fatalf("resolve render profile: %v", err)
+	}
+	log.Printf("Rendering with preset=%q mode=%s auto_wb=%t green_suppress=%.2f", preset.Name, preset.Mode, preset.AutoWB, preset.GreenSuppress)
 
 	req, err := runflow.BuildRequestFromCatalogCandidate(*source, rec, *outDir, preset)
 	if err != nil {

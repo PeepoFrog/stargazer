@@ -1,0 +1,150 @@
+package presetflow
+
+import (
+	"fmt"
+	"math"
+	"strings"
+
+	"github.com/PeepFrog/datastsciparser/internal/renderflow"
+)
+
+// ProfileInfo describes an available, versioned rendering profile.
+type ProfileInfo struct {
+	Name        string
+	Description string
+}
+
+var availableProfiles = []ProfileInfo{
+	{Name: "jwst_natural_v1", Description: "Gentle stretch, no automatic color balancing"},
+	{Name: "jwst_balanced_v1", Description: "Auto white balance and moderate green suppression"},
+	{Name: "jwst_deep_v1", Description: "Strong log stretch to reveal faint details"},
+}
+
+// Profiles returns a copy of the supported profile catalog.
+func Profiles() []ProfileInfo {
+	return append([]ProfileInfo(nil), availableProfiles...)
+}
+
+// Lookup resolves a named profile to concrete rendering settings.
+func Lookup(name string) (renderflow.Preset, error) {
+	switch strings.TrimSpace(name) {
+	case "jwst_natural_v1":
+		return renderflow.Preset{
+			Name: "jwst_natural_v1", Mode: "sqrt",
+			RLow: 0.20, RHigh: 99.7, RGain: 1.00,
+			GLow: 0.30, GHigh: 99.3, GGain: 1.00,
+			BLow: 0.20, BHigh: 99.7, BGain: 1.00,
+			AutoWB: false, GreenSuppress: 0.0, SaveStats: true,
+		}, nil
+	case "jwst_balanced_v1":
+		return renderflow.Preset{
+			Name: "jwst_balanced_v1", Mode: "sqrt",
+			RLow: 0.20, RHigh: 99.7, RGain: 1.00,
+			GLow: 0.30, GHigh: 99.3, GGain: 1.00,
+			BLow: 0.20, BHigh: 99.7, BGain: 1.00,
+			AutoWB: true, GreenSuppress: 0.35, SaveStats: true,
+		}, nil
+	case "jwst_deep_v1":
+		return renderflow.Preset{
+			Name: "jwst_deep_v1", Mode: "log",
+			RLow: 0.10, RHigh: 99.85, RGain: 1.00,
+			GLow: 0.10, GHigh: 99.85, GGain: 1.00,
+			BLow: 0.10, BHigh: 99.85, BGain: 1.00,
+			AutoWB: true, GreenSuppress: 0.35, SaveStats: true,
+		}, nil
+	default:
+		names := make([]string, 0, len(availableProfiles))
+		for _, p := range availableProfiles {
+			names = append(names, p.Name)
+		}
+		return renderflow.Preset{}, fmt.Errorf("unknown profile %q (available: %s)", name, strings.Join(names, ", "))
+	}
+}
+
+// Resolve selects a profile, then applies ONLY explicitly supplied CLI flags.
+// With an empty profile, the original CLI behavior is preserved exactly.
+func Resolve(profile string, cliPreset renderflow.Preset, explicitlySet map[string]bool) (renderflow.Preset, error) {
+	if strings.TrimSpace(profile) == "" {
+		return cliPreset, nil
+	}
+
+	p, err := Lookup(profile)
+	if err != nil {
+		return renderflow.Preset{}, err
+	}
+
+	if explicitlySet["preset-name"] {
+		p.Name = cliPreset.Name
+	}
+	if explicitlySet["mode"] {
+		p.Mode = cliPreset.Mode
+	}
+	if explicitlySet["r-low"] {
+		p.RLow = cliPreset.RLow
+	}
+	if explicitlySet["r-high"] {
+		p.RHigh = cliPreset.RHigh
+	}
+	if explicitlySet["r-gain"] {
+		p.RGain = cliPreset.RGain
+	}
+	if explicitlySet["g-low"] {
+		p.GLow = cliPreset.GLow
+	}
+	if explicitlySet["g-high"] {
+		p.GHigh = cliPreset.GHigh
+	}
+	if explicitlySet["g-gain"] {
+		p.GGain = cliPreset.GGain
+	}
+	if explicitlySet["b-low"] {
+		p.BLow = cliPreset.BLow
+	}
+	if explicitlySet["b-high"] {
+		p.BHigh = cliPreset.BHigh
+	}
+	if explicitlySet["b-gain"] {
+		p.BGain = cliPreset.BGain
+	}
+	if explicitlySet["auto-wb"] {
+		p.AutoWB = cliPreset.AutoWB
+	}
+	if explicitlySet["green-suppress"] {
+		p.GreenSuppress = cliPreset.GreenSuppress
+	}
+	if explicitlySet["save-stats"] {
+		p.SaveStats = cliPreset.SaveStats
+	}
+
+	if err := validate(p); err != nil {
+		return renderflow.Preset{}, fmt.Errorf("profile %q: %w", profile, err)
+	}
+	return p, nil
+}
+
+func validate(p renderflow.Preset) error {
+	switch p.Mode {
+	case "linear", "sqrt", "log", "asinh":
+	default:
+		return fmt.Errorf("unsupported stretch mode %q", p.Mode)
+	}
+	for _, v := range []struct {
+		name      string
+		low, high float64
+	}{
+		{"red", p.RLow, p.RHigh}, {"green", p.GLow, p.GHigh}, {"blue", p.BLow, p.BHigh},
+	} {
+		if math.IsNaN(v.low) || math.IsNaN(v.high) || v.low < 0 || v.high > 100 || v.low >= v.high {
+			return fmt.Errorf("invalid %s percentiles: %.4f..%.4f", v.name, v.low, v.high)
+		}
+	}
+	for _, gain := range []float64{p.RGain, p.GGain, p.BGain} {
+		if math.IsNaN(gain) || math.IsInf(gain, 0) || gain < 0 {
+			return fmt.Errorf("RGB gain must be finite and non-negative")
+		}
+	}
+	if math.IsNaN(p.GreenSuppress) || p.GreenSuppress < 0 || p.GreenSuppress > 1 {
+		return fmt.Errorf("green suppression must be in [0,1]")
+	}
+	return nil
+}
