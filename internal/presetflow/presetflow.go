@@ -7,16 +7,18 @@ import (
 
 func Build(opts cli.Options) renderflow.Preset {
 	return renderflow.Preset{
-		Name:  opts.PresetName,
-		Mode:  opts.StretchMode,
-		RLow:  opts.RLow,
-		RHigh: opts.RHigh,
-		RGain: opts.RGain,
-		GLow:  opts.GLow,
-		GHigh: opts.GHigh,
-		GGain: opts.GGain,
-		BLow:  opts.BLow,
-		BHigh: opts.BHigh,
-		BGain: opts.BGain,
+		Name:          opts.PresetName,
+		Mode:          opts.StretchMode,
+		RLow:          opts.RLow,
+		RHigh:         opts.RHigh,
+		RGain:         opts.RGain,
+		GLow:          opts.GLow,
+		GHigh:         opts.GHigh,
+		GGain:         opts.GGain,
+		BLow:          opts.BLow,
+		BHigh:         opts.BHigh,
+		BGain:         opts.BGain,
+		AutoWB:        opts.AutoWB,
+		GreenSuppress: opts.GreenSuppress,
 	}
 }

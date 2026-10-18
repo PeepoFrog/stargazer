@@ -48,17 +48,19 @@ type Result struct {
 
 func DefaultPreset() renderflow.Preset {
 	return renderflow.Preset{
-		Name:  "default_v1",
-		Mode:  "sqrt",
-		RLow:  0.20,
-		RHigh: 99.7,
-		RGain: 1.00,
-		GLow:  0.30,
-		GHigh: 99.3,
-		GGain: 1.00,
-		BLow:  0.20,
-		BHigh: 99.7,
-		BGain: 1.10,
+		Name:          "default_v1",
+		Mode:          "sqrt",
+		RLow:          0.20,
+		RHigh:         99.7,
+		RGain:         1.00,
+		GLow:          0.30,
+		GHigh:         99.3,
+		GGain:         1.00,
+		BLow:          0.20,
+		BHigh:         99.7,
+		BGain:         1.10,
+		AutoWB:        false,
+		GreenSuppress: 0.0,
 	}
 }
 

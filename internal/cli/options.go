@@ -34,6 +34,9 @@ type Options struct {
 	AllowCalFits      bool
 	AllowSingleFilter bool
 	DebugSelection    bool
+
+	AutoWB        bool
+	GreenSuppress float64
 }
 
 func MustParseOptions() Options {
@@ -64,6 +67,8 @@ func MustParseOptions() Options {
 	allowSingleFilter := flag.Bool("allow-single-filter", true, "allow fallback render when only one usable filter exists")
 	debugSelection := flag.Bool("debug-selection", false, "log selection summary and row skip reasons")
 
+	autoWB := flag.Bool("auto-wb", false, "auto white balance across RGB channels")
+	greenSuppress := flag.Float64("green-suppress", 0.0, "green suppression strength from 0.0 to 1.0")
 	flag.Parse()
 
 	opts := Options{
@@ -93,6 +98,9 @@ func MustParseOptions() Options {
 		AllowCalFits:      *allowCalFits,
 		AllowSingleFilter: *allowSingleFilter,
 		DebugSelection:    *debugSelection,
+
+		AutoWB:        *autoWB,
+		GreenSuppress: *greenSuppress,
 	}
 
 	validateOrExit(opts)

@@ -28,6 +28,9 @@ type Preset struct {
 	BLow  float64 `json:"b_low"`
 	BHigh float64 `json:"b_high"`
 	BGain float64 `json:"b_gain"`
+
+	AutoWB        bool    `json:"auto_wb"`
+	GreenSuppress float64 `json:"green_suppress"`
 }
 
 type GrayImage struct {
@@ -299,6 +302,36 @@ func percentileFromSorted(sortedVals []float64, p float64) float64 {
 	return sortedVals[lo]*(1-t) + sortedVals[hi]*t
 }
 
+func stretchedMean(img GrayImage, lo, hi float64, mode string) float64 {
+	var sum float64
+	var n int
+
+	for _, px := range img.Pix {
+		if math.IsNaN(px) || math.IsInf(px, 0) {
+			continue
+		}
+		v := normalize(px, lo, hi)
+		v = applyStretch(v, mode)
+		sum += v
+		n++
+	}
+
+	if n == 0 {
+		return 0
+	}
+	return sum / float64(n)
+}
+
+func clamp(x, lo, hi float64) float64 {
+	if x < lo {
+		return lo
+	}
+	if x > hi {
+		return hi
+	}
+	return x
+}
+
 func RenderPreset(red, green, blue GrayImage, p Preset) (*image.RGBA, error) {
 	if red.W != green.W || red.W != blue.W || red.H != green.H || red.H != blue.H {
 		return nil, errors.New("shape mismatch")
@@ -321,6 +354,33 @@ func RenderPreset(red, green, blue GrayImage, p Preset) (*image.RGBA, error) {
 		bHi = bLo + 1e-9
 	}
 
+	// Base manual gains
+	rGain := p.RGain
+	gGain := p.GGain
+	bGain := p.BGain
+
+	// Optional automatic white balance
+	if p.AutoWB {
+		rMean := stretchedMean(red, rLo, rHi, p.Mode)
+		gMean := stretchedMean(green, gLo, gHi, p.Mode)
+		bMean := stretchedMean(blue, bLo, bHi, p.Mode)
+
+		target := (rMean + gMean + bMean) / 3.0
+		if target > 0 {
+			if rMean > 0 {
+				rGain *= clamp(target/rMean, 0.5, 2.0)
+			}
+			if gMean > 0 {
+				gGain *= clamp(target/gMean, 0.5, 2.0)
+			}
+			if bMean > 0 {
+				bGain *= clamp(target/bMean, 0.5, 2.0)
+			}
+		}
+	}
+
+	greenSuppress := clamp(p.GreenSuppress, 0.0, 1.0)
+
 	dst := image.NewRGBA(image.Rect(0, 0, red.W, red.H))
 	for y := 0; y < red.H; y++ {
 		for x := 0; x < red.W; x++ {
@@ -330,9 +390,15 @@ func RenderPreset(red, green, blue GrayImage, p Preset) (*image.RGBA, error) {
 			g := normalize(green.Pix[i], gLo, gHi)
 			b := normalize(blue.Pix[i], bLo, bHi)
 
-			r = applyStretch(r, p.Mode) * p.RGain
-			g = applyStretch(g, p.Mode) * p.GGain
-			b = applyStretch(b, p.Mode) * p.BGain
+			r = applyStretch(r, p.Mode) * rGain
+			g = applyStretch(g, p.Mode) * gGain
+			b = applyStretch(b, p.Mode) * bGain
+
+			// Optional excess green suppression
+			if greenSuppress > 0 {
+				excessGreen := math.Max(0, g-(r+b)/2.0)
+				g -= excessGreen * greenSuppress
+			}
 
 			dst.SetRGBA(x, y, color.RGBA{
 				R: toByte(r),

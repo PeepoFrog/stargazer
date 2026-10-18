@@ -29,6 +29,9 @@ func main() {
 		gHigh = flag.Float64("g-high", 99.3, "green upper percentile")
 		bLow  = flag.Float64("b-low", 0.20, "blue lower percentile")
 		bHigh = flag.Float64("b-high", 99.7, "blue upper percentile")
+
+		autoWB        = flag.Bool("auto-wb", false, "auto white balance across RGB channels")
+		greenSuppress = flag.Float64("green-suppress", 0.0, "green suppression strength from 0.0 to 1.0")
 	)
 	flag.Parse()
 
@@ -83,17 +86,19 @@ func main() {
 	)
 
 	preset := renderflow.Preset{
-		Name:  *presetName,
-		Mode:  *mode,
-		RLow:  *rLow,
-		RHigh: *rHigh,
-		RGain: *rGain,
-		GLow:  *gLow,
-		GHigh: *gHigh,
-		GGain: *gGain,
-		BLow:  *bLow,
-		BHigh: *bHigh,
-		BGain: *bGain,
+		Name:          *presetName,
+		Mode:          *mode,
+		RLow:          *rLow,
+		RHigh:         *rHigh,
+		RGain:         *rGain,
+		GLow:          *gLow,
+		GHigh:         *gHigh,
+		GGain:         *gGain,
+		BLow:          *bLow,
+		BHigh:         *bHigh,
+		BGain:         *bGain,
+		AutoWB:        *autoWB,
+		GreenSuppress: *greenSuppress,
 	}
 
 	req, err := runflow.BuildRequestFromCatalogCandidate(*source, rec, *outDir, preset)
