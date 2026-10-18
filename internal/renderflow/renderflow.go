@@ -36,6 +36,8 @@ type Preset struct {
 	AutoStretchTarget    float64 `json:"auto_stretch_target"`
 	BackgroundNeutralize bool    `json:"background_neutralize"`
 	BackgroundStrength   float64 `json:"background_strength"`
+	StarPreserve         bool    `json:"star_preserve"`
+	StarStrength         float64 `json:"star_strength"`
 }
 
 type GrayImage struct {
@@ -328,6 +330,9 @@ func RenderPresetWithStats(red, green, blue GrayImage, p Preset) (*image.RGBA, C
 	if !finite(p.BackgroundStrength) || p.BackgroundStrength < 0 || p.BackgroundStrength > 1 {
 		return nil, ColorStatistics{}, errors.New("background strength must be in [0,1]")
 	}
+	if !finite(p.StarStrength) || p.StarStrength < 0 || p.StarStrength > 1 {
+		return nil, ColorStatistics{}, errors.New("star strength must be in [0,1]")
+	}
 	if p.RGain < 0 || p.GGain < 0 || p.BGain < 0 {
 		return nil, ColorStatistics{}, errors.New("RGB gains must be non-negative")
 	}
@@ -367,6 +372,11 @@ func RenderPresetWithStats(red, green, blue GrayImage, p Preset) (*image.RGBA, C
 	images := [3]GrayImage{red, green, blue}
 	bounds := [3]StretchBounds{stretch.Bounds["red"], stretch.Bounds["green"], stretch.Bounds["blue"]}
 	backgroundStats, backgroundOffsets := estimateBackground(images, bounds, p, stretch.Gamma, effective, greenSuppress)
+	starStats := StarPreservationStatistics{Enabled: p.StarPreserve, Strength: p.StarStrength}
+	var stellarMask []float32
+	if p.StarPreserve && p.StarStrength > 0 {
+		stellarMask, starStats.DetectedCandidates = starMask(images, bounds, p, stretch.Gamma, effective, greenSuppress, backgroundStats, backgroundOffsets)
+	}
 
 	stats := ColorStatistics{
 		PixelCount:     len(red.Pix),
@@ -382,6 +392,7 @@ func RenderPresetWithStats(red, green, blue GrayImage, p Preset) (*image.RGBA, C
 		GreenSuppress:  greenSuppress,
 		AutoStretch:    stretch,
 		Background:     backgroundStats,
+		Stars:          starStats,
 	}
 
 	var beforeAcc, afterAcc [3]channelAccumulator
@@ -402,6 +413,21 @@ func RenderPresetWithStats(red, green, blue GrayImage, p Preset) (*image.RGBA, C
 				}
 			}
 
+			if stellarMask != nil && stellarMask[i] > 0 {
+				extended := extendedRGBAt(images, bounds, p.Mode, stretch.Gamma, effective, greenSuppress, backgroundStats, backgroundOffsets, i)
+				if math.Max(extended[0], math.Max(extended[1], extended[2])) > 1 {
+					stats.Stars.OverRangePixelsBefore++
+					corrected := compressStellarHighlight(extended, float64(stellarMask[i])*p.StarStrength)
+					if corrected != rgb {
+						stats.Stars.AdjustedPixels++
+					}
+					rgb = corrected
+					if math.Max(rgb[0], math.Max(rgb[1], rgb[2])) > 1 {
+						stats.Stars.OverRangePixelsAfter++
+					}
+				}
+			}
+
 			// Measure the actual encoded values, plus clipping prior to encoding.
 			px := [3]uint8{toByte(rgb[0]), toByte(rgb[1]), toByte(rgb[2])}
 			for c := range px {
@@ -409,6 +435,9 @@ func RenderPresetWithStats(red, green, blue GrayImage, p Preset) (*image.RGBA, C
 			}
 			dst.SetRGBA(x, y, color.RGBA{R: px[0], G: px[1], B: px[2], A: 255})
 		}
+	}
+	if stats.Stars.Enabled {
+		stats.AfterStage += "_stellar_highlight_compression"
 	}
 	for c, name := range []string{"red", "green", "blue"} {
 		stats.Before[name] = beforeAcc[c].result()

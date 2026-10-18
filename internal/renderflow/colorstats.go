@@ -32,6 +32,7 @@ type ColorStatistics struct {
 	GreenSuppress  float64                      `json:"green_suppress"`
 	AutoStretch    AutoStretchStatistics        `json:"auto_stretch"`
 	Background     BackgroundStatistics         `json:"background_neutralization"`
+	Stars          StarPreservationStatistics   `json:"star_preservation"`
 }
 
 type channelAccumulator struct {

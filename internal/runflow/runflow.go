@@ -197,6 +197,10 @@ func RunCandidate(req RunRequest) (Result, error) {
 				channel, bounds.LowRaw, bounds.HighRaw, bounds.MaskedZeros)
 		}
 	}
+	if stats.Stars.Enabled {
+		log.Printf("Star Color Preservation: candidates=%d adjusted_pixels=%d over_range_before=%d after=%d strength=%.2f",
+			stats.Stars.DetectedCandidates, stats.Stars.AdjustedPixels, stats.Stars.OverRangePixelsBefore, stats.Stars.OverRangePixelsAfter, stats.Stars.Strength)
+	}
 	if stats.Background.Enabled {
 		log.Printf("Background Neutralization: %s; selected=%d/%d; RGB=(%.3f, %.3f, %.3f); offsets=(%.3f, %.3f, %.3f)",
 			stats.Background.Status, stats.Background.SelectedPixels, stats.Background.SampledPixels,

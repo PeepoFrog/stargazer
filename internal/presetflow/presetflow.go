@@ -25,6 +25,8 @@ func Build(opts cli.Options) (renderflow.Preset, error) {
 		AutoStretchTarget:    opts.AutoStretchTarget,
 		BackgroundNeutralize: opts.BackgroundNeutralize,
 		BackgroundStrength:   opts.BackgroundStrength,
+		StarPreserve:         opts.StarPreserve,
+		StarStrength:         opts.StarStrength,
 	}
 	return Resolve(opts.Profile, manual, opts.ExplicitRenderFlags)
 }

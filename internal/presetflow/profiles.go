@@ -20,6 +20,7 @@ var availableProfiles = []ProfileInfo{
 	{Name: "jwst_deep_v1", Description: "Strong log stretch to reveal faint details"},
 	{Name: "jwst_auto_v1", Description: "Adaptive FITS bounds and auto tone with white balance"},
 	{Name: "jwst_auto_bg_v1", Description: "Adaptive stretch, AutoWB, and optional-background sampling enabled"},
+	{Name: "jwst_auto_stars_v1", Description: "Auto stretch and white balance with compact-source color preservation, no background correction"},
 }
 
 // Profiles returns a copy of the supported profile catalog.
@@ -36,7 +37,7 @@ func Lookup(name string) (renderflow.Preset, error) {
 			RLow: 0.20, RHigh: 99.7, RGain: 1.00,
 			GLow: 0.30, GHigh: 99.3, GGain: 1.00,
 			BLow: 0.20, BHigh: 99.7, BGain: 1.00,
-			AutoWB: false, GreenSuppress: 0.0, SaveStats: true,
+			AutoWB: false, GreenSuppress: 0.0, SaveStats: true, StarStrength: 0.85,
 		}, nil
 	case "jwst_balanced_v1":
 		return renderflow.Preset{
@@ -44,7 +45,7 @@ func Lookup(name string) (renderflow.Preset, error) {
 			RLow: 0.20, RHigh: 99.7, RGain: 1.00,
 			GLow: 0.30, GHigh: 99.3, GGain: 1.00,
 			BLow: 0.20, BHigh: 99.7, BGain: 1.00,
-			AutoWB: true, GreenSuppress: 0.35, SaveStats: true,
+			AutoWB: true, GreenSuppress: 0.35, SaveStats: true, StarStrength: 0.85,
 		}, nil
 	case "jwst_deep_v1":
 		return renderflow.Preset{
@@ -52,7 +53,7 @@ func Lookup(name string) (renderflow.Preset, error) {
 			RLow: 0.10, RHigh: 99.85, RGain: 1.00,
 			GLow: 0.10, GHigh: 99.85, GGain: 1.00,
 			BLow: 0.10, BHigh: 99.85, BGain: 1.00,
-			AutoWB: true, GreenSuppress: 0.35, SaveStats: true,
+			AutoWB: true, GreenSuppress: 0.35, SaveStats: true, StarStrength: 0.85,
 		}, nil
 	case "jwst_auto_v1":
 		return renderflow.Preset{
@@ -60,7 +61,7 @@ func Lookup(name string) (renderflow.Preset, error) {
 			RLow: 0.20, RHigh: 99.7, RGain: 1.00,
 			GLow: 0.30, GHigh: 99.3, GGain: 1.00,
 			BLow: 0.20, BHigh: 99.7, BGain: 1.00,
-			AutoWB: true, GreenSuppress: 0.35, SaveStats: true,
+			AutoWB: true, GreenSuppress: 0.35, SaveStats: true, StarStrength: 0.85,
 			AutoStretch: true, AutoStretchTarget: 0.40,
 		}, nil
 	case "jwst_auto_bg_v1":
@@ -69,9 +70,19 @@ func Lookup(name string) (renderflow.Preset, error) {
 			RLow: 0.20, RHigh: 99.7, RGain: 1.00,
 			GLow: 0.30, GHigh: 99.3, GGain: 1.00,
 			BLow: 0.20, BHigh: 99.7, BGain: 1.00,
-			AutoWB: true, GreenSuppress: 0.35, SaveStats: true,
+			AutoWB: true, GreenSuppress: 0.35, SaveStats: true, StarStrength: 0.85,
 			AutoStretch: true, AutoStretchTarget: 0.40,
 			BackgroundNeutralize: true, BackgroundStrength: 0.70,
+		}, nil
+	case "jwst_auto_stars_v1":
+		return renderflow.Preset{
+			Name: "jwst_auto_stars_v1", Mode: "sqrt",
+			RLow: 0.20, RHigh: 99.7, RGain: 1.00,
+			GLow: 0.30, GHigh: 99.3, GGain: 1.00,
+			BLow: 0.20, BHigh: 99.7, BGain: 1.00,
+			AutoWB: true, GreenSuppress: 0.35, SaveStats: true,
+			AutoStretch: true, AutoStretchTarget: 0.40,
+			StarPreserve: true, StarStrength: 0.85,
 		}, nil
 	default:
 		names := make([]string, 0, len(availableProfiles))
@@ -148,6 +159,12 @@ func Resolve(profile string, cliPreset renderflow.Preset, explicitlySet map[stri
 	if explicitlySet["background-strength"] {
 		p.BackgroundStrength = cliPreset.BackgroundStrength
 	}
+	if explicitlySet["star-preserve"] {
+		p.StarPreserve = cliPreset.StarPreserve
+	}
+	if explicitlySet["star-strength"] {
+		p.StarStrength = cliPreset.StarStrength
+	}
 
 	if err := validate(p); err != nil {
 		return renderflow.Preset{}, fmt.Errorf("profile %q: %w", profile, err)
@@ -182,6 +199,9 @@ func validate(p renderflow.Preset) error {
 	}
 	if math.IsNaN(p.BackgroundStrength) || math.IsInf(p.BackgroundStrength, 0) || p.BackgroundStrength < 0 || p.BackgroundStrength > 1 {
 		return fmt.Errorf("background strength must be in [0,1]")
+	}
+	if math.IsNaN(p.StarStrength) || math.IsInf(p.StarStrength, 0) || p.StarStrength < 0 || p.StarStrength > 1 {
+		return fmt.Errorf("star strength must be in [0,1]")
 	}
 	if math.IsNaN(p.GreenSuppress) || p.GreenSuppress < 0 || p.GreenSuppress > 1 {
 		return fmt.Errorf("green suppression must be in [0,1]")

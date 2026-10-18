@@ -33,6 +33,8 @@ type Options struct {
 	AutoStretchTarget    float64
 	BackgroundNeutralize bool
 	BackgroundStrength   float64
+	StarPreserve         bool
+	StarStrength         float64
 
 	RLow  float64
 	RHigh float64
@@ -71,6 +73,8 @@ func MustParseOptions() Options {
 	autoStretchTarget := flag.Float64("auto-stretch-target", 0.40, "desired 75th-percentile brightness (0.05..0.95)")
 	backgroundNeutralize := flag.Bool("background-neutralize", false, "neutralize RGB cast in the darkest valid background pixels")
 	backgroundStrength := flag.Float64("background-strength", 0.70, "background neutralization strength (0..1)")
+	starPreserve := flag.Bool("star-preserve", false, "preserve RGB ratios in bright compact sources")
+	starStrength := flag.Float64("star-strength", 0.85, "star highlight preservation strength (0..1)")
 
 	rLow := flag.Float64("r-low", 0.20, "red lower percentile")
 	rHigh := flag.Float64("r-high", 99.7, "red upper percentile")
@@ -114,6 +118,8 @@ func MustParseOptions() Options {
 		AutoStretchTarget:    *autoStretchTarget,
 		BackgroundNeutralize: *backgroundNeutralize,
 		BackgroundStrength:   *backgroundStrength,
+		StarPreserve:         *starPreserve,
+		StarStrength:         *starStrength,
 
 		RLow:  *rLow,
 		RHigh: *rHigh,

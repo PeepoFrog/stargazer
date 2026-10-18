@@ -9,8 +9,8 @@ import (
 
 func TestProfilesAreAvailable(t *testing.T) {
 	got := Profiles()
-	if len(got) != 5 {
-		t.Fatalf("wanted 5 profiles, got %d", len(got))
+	if len(got) != 6 {
+		t.Fatalf("wanted 6 profiles, got %d", len(got))
 	}
 	for _, item := range got {
 		p, err := Lookup(item.Name)
@@ -126,5 +126,32 @@ func TestBackgroundProfileAndOverrides(t *testing.T) {
 	manual.BackgroundStrength = 1.3
 	if _, err := Resolve("jwst_auto_bg_v1", manual, map[string]bool{"background-strength": true}); err == nil {
 		t.Fatal("expected validation failure")
+	}
+}
+
+func TestStarsProfileAndOverrides(t *testing.T) {
+	p, err := Lookup("jwst_auto_stars_v1")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !p.StarPreserve || !p.AutoStretch || p.BackgroundNeutralize || p.StarStrength != 0.85 {
+		t.Fatalf("bad star profile: %+v", p)
+	}
+	manual := renderflow.Preset{StarPreserve: false, StarStrength: 0.5}
+	p, err = Resolve("jwst_auto_stars_v1", manual, map[string]bool{"star-preserve": true, "star-strength": true})
+	if err != nil || p.StarPreserve || p.StarStrength != 0.5 {
+		t.Fatalf("expected explicit stellar overrides, got %+v, %v", p, err)
+	}
+	manual.StarStrength = 1.1
+	if _, err := Resolve("jwst_auto_stars_v1", manual, map[string]bool{"star-strength": true}); err == nil {
+		t.Fatal("expected invalid stellar strength error")
+	}
+}
+
+func TestEnableStarsOnExistingProfile(t *testing.T) {
+	manual := renderflow.Preset{StarPreserve: true, StarStrength: 0.85}
+	p, err := Resolve("jwst_auto_v1", manual, map[string]bool{"star-preserve": true})
+	if err != nil || !p.StarPreserve || p.StarStrength != 0.85 {
+		t.Fatalf("existing profile cannot enable stars with flag: %+v %v", p, err)
 	}
 }
