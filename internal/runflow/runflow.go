@@ -59,8 +59,8 @@ func DefaultPreset() renderflow.Preset {
 		BLow:          0.20,
 		BHigh:         99.7,
 		BGain:         1.10,
-		AutoWB:        false,
-		GreenSuppress: 0.0,
+		AutoWB:        true,
+		GreenSuppress: 0.35,
 	}
 }
 
