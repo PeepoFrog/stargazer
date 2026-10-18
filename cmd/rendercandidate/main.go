@@ -23,12 +23,14 @@ func main() {
 		presetName   = flag.String("preset-name", "default_v1", "preset name")
 		mode         = flag.String("mode", "sqrt", "stretch mode: linear, sqrt, log, asinh")
 
-		rGain         = flag.Float64("r-gain", 1.00, "red channel gain")
-		gGain         = flag.Float64("g-gain", 1.00, "green channel gain")
-		bGain         = flag.Float64("b-gain", 1.10, "blue channel gain")
-		autoWB        = flag.Bool("auto-wb", false, "automatically balance RGB channels")
-		greenSuppress = flag.Float64("green-suppress", 0, "green suppression strength (0..1)")
-		saveStats     = flag.Bool("save-stats", true, "save JSON color statistics next to PNG")
+		rGain             = flag.Float64("r-gain", 1.00, "red channel gain")
+		gGain             = flag.Float64("g-gain", 1.00, "green channel gain")
+		bGain             = flag.Float64("b-gain", 1.10, "blue channel gain")
+		autoWB            = flag.Bool("auto-wb", false, "automatically balance RGB channels")
+		greenSuppress     = flag.Float64("green-suppress", 0, "green suppression strength (0..1)")
+		saveStats         = flag.Bool("save-stats", true, "save JSON color statistics next to PNG")
+		autoStretch       = flag.Bool("auto-stretch", false, "automatically select channel bounds and tone gamma")
+		autoStretchTarget = flag.Float64("auto-stretch-target", 0.40, "desired 75th-percentile brightness (0.05..0.95)")
 
 		rLow  = flag.Float64("r-low", 0.20, "red lower percentile")
 		rHigh = flag.Float64("r-high", 99.7, "red upper percentile")
@@ -96,20 +98,22 @@ func main() {
 	)
 
 	manual := renderflow.Preset{
-		Name:          *presetName,
-		Mode:          *mode,
-		RLow:          *rLow,
-		RHigh:         *rHigh,
-		RGain:         *rGain,
-		GLow:          *gLow,
-		GHigh:         *gHigh,
-		GGain:         *gGain,
-		BLow:          *bLow,
-		BHigh:         *bHigh,
-		BGain:         *bGain,
-		AutoWB:        *autoWB,
-		GreenSuppress: *greenSuppress,
-		SaveStats:     *saveStats,
+		Name:              *presetName,
+		Mode:              *mode,
+		RLow:              *rLow,
+		RHigh:             *rHigh,
+		RGain:             *rGain,
+		GLow:              *gLow,
+		GHigh:             *gHigh,
+		GGain:             *gGain,
+		BLow:              *bLow,
+		BHigh:             *bHigh,
+		BGain:             *bGain,
+		AutoWB:            *autoWB,
+		GreenSuppress:     *greenSuppress,
+		SaveStats:         *saveStats,
+		AutoStretch:       *autoStretch,
+		AutoStretchTarget: *autoStretchTarget,
 	}
 
 	explicit := make(map[string]bool)
@@ -118,7 +122,7 @@ func main() {
 	if err != nil {
 		log.Fatalf("resolve render profile: %v", err)
 	}
-	log.Printf("Rendering with preset=%q mode=%s auto_wb=%t green_suppress=%.2f", preset.Name, preset.Mode, preset.AutoWB, preset.GreenSuppress)
+	log.Printf("Rendering with preset=%q mode=%s auto_wb=%t green_suppress=%.2f auto_stretch=%t", preset.Name, preset.Mode, preset.AutoWB, preset.GreenSuppress, preset.AutoStretch)
 
 	req, err := runflow.BuildRequestFromCatalogCandidate(*source, rec, *outDir, preset)
 	if err != nil {

@@ -48,20 +48,22 @@ type Result struct {
 
 func DefaultPreset() renderflow.Preset {
 	return renderflow.Preset{
-		Name:          "default_v1",
-		Mode:          "sqrt",
-		RLow:          0.20,
-		RHigh:         99.7,
-		RGain:         1.00,
-		GLow:          0.30,
-		GHigh:         99.3,
-		GGain:         1.00,
-		BLow:          0.20,
-		BHigh:         99.7,
-		BGain:         1.10,
-		AutoWB:        true,
-		GreenSuppress: 0.35,
-		SaveStats:     true,
+		Name:              "default_v1",
+		Mode:              "sqrt",
+		RLow:              0.20,
+		RHigh:             99.7,
+		RGain:             1.00,
+		GLow:              0.30,
+		GHigh:             99.3,
+		GGain:             1.00,
+		BLow:              0.20,
+		BHigh:             99.7,
+		BGain:             1.10,
+		AutoWB:            true,
+		GreenSuppress:     0.35,
+		SaveStats:         true,
+		AutoStretch:       false,
+		AutoStretchTarget: 0.40,
 	}
 }
 
@@ -183,6 +185,16 @@ func RunCandidate(req RunRequest) (Result, error) {
 	}
 	log.Printf("Saved image: %s", layout.ImagePath)
 	stats := renderInfo.ColorStats
+	if stats.AutoStretch.Enabled {
+		log.Printf("Auto Stretch: reference P%.0f=%.4f, target=%.4f, gamma=%.3f, samples=%d",
+			stats.AutoStretch.ReferencePercentile, stats.AutoStretch.ReferenceBrightness,
+			stats.AutoStretch.TargetBrightness, stats.AutoStretch.Gamma, stats.AutoStretch.Samples)
+		for _, channel := range []string{"red", "green", "blue"} {
+			bounds := stats.AutoStretch.Bounds[channel]
+			log.Printf("Auto Stretch %s: raw FITS low=%.6g high=%.6g (masked zeros=%t)",
+				channel, bounds.LowRaw, bounds.HighRaw, bounds.MaskedZeros)
+		}
+	}
 	log.Printf("Color stats means (before -> after, normalized 0..1): R %.3f -> %.3f, G %.3f -> %.3f, B %.3f -> %.3f",
 		stats.Before["red"].Mean, stats.After["red"].Mean,
 		stats.Before["green"].Mean, stats.After["green"].Mean,

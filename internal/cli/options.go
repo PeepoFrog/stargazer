@@ -23,12 +23,14 @@ type Options struct {
 	ListProfiles        bool
 	ExplicitRenderFlags map[string]bool
 
-	RGain         float64
-	GGain         float64
-	BGain         float64
-	AutoWB        bool
-	GreenSuppress float64
-	SaveStats     bool
+	RGain             float64
+	GGain             float64
+	BGain             float64
+	AutoWB            bool
+	GreenSuppress     float64
+	SaveStats         bool
+	AutoStretch       bool
+	AutoStretchTarget float64
 
 	RLow  float64
 	RHigh float64
@@ -63,6 +65,8 @@ func MustParseOptions() Options {
 	autoWB := flag.Bool("auto-wb", false, "automatically balance RGB channels")
 	greenSuppress := flag.Float64("green-suppress", 0, "green suppression strength (0..1)")
 	saveStats := flag.Bool("save-stats", true, "save JSON color statistics next to PNG")
+	autoStretch := flag.Bool("auto-stretch", false, "automatically select FITS channel bounds and tone gamma")
+	autoStretchTarget := flag.Float64("auto-stretch-target", 0.40, "desired 75th-percentile brightness (0.05..0.95)")
 
 	rLow := flag.Float64("r-low", 0.20, "red lower percentile")
 	rHigh := flag.Float64("r-high", 99.7, "red upper percentile")
@@ -96,12 +100,14 @@ func MustParseOptions() Options {
 		ListProfiles:        *listProfiles,
 		ExplicitRenderFlags: explicit,
 
-		RGain:         *rGain,
-		GGain:         *gGain,
-		BGain:         *bGain,
-		AutoWB:        *autoWB,
-		GreenSuppress: *greenSuppress,
-		SaveStats:     *saveStats,
+		RGain:             *rGain,
+		GGain:             *gGain,
+		BGain:             *bGain,
+		AutoWB:            *autoWB,
+		GreenSuppress:     *greenSuppress,
+		SaveStats:         *saveStats,
+		AutoStretch:       *autoStretch,
+		AutoStretchTarget: *autoStretchTarget,
 
 		RLow:  *rLow,
 		RHigh: *rHigh,

@@ -18,6 +18,7 @@ var availableProfiles = []ProfileInfo{
 	{Name: "jwst_natural_v1", Description: "Gentle stretch, no automatic color balancing"},
 	{Name: "jwst_balanced_v1", Description: "Auto white balance and moderate green suppression"},
 	{Name: "jwst_deep_v1", Description: "Strong log stretch to reveal faint details"},
+	{Name: "jwst_auto_v1", Description: "Adaptive FITS bounds and auto tone with white balance"},
 }
 
 // Profiles returns a copy of the supported profile catalog.
@@ -51,6 +52,15 @@ func Lookup(name string) (renderflow.Preset, error) {
 			GLow: 0.10, GHigh: 99.85, GGain: 1.00,
 			BLow: 0.10, BHigh: 99.85, BGain: 1.00,
 			AutoWB: true, GreenSuppress: 0.35, SaveStats: true,
+		}, nil
+	case "jwst_auto_v1":
+		return renderflow.Preset{
+			Name: "jwst_auto_v1", Mode: "sqrt",
+			RLow: 0.20, RHigh: 99.7, RGain: 1.00,
+			GLow: 0.30, GHigh: 99.3, GGain: 1.00,
+			BLow: 0.20, BHigh: 99.7, BGain: 1.00,
+			AutoWB: true, GreenSuppress: 0.35, SaveStats: true,
+			AutoStretch: true, AutoStretchTarget: 0.40,
 		}, nil
 	default:
 		names := make([]string, 0, len(availableProfiles))
@@ -115,6 +125,12 @@ func Resolve(profile string, cliPreset renderflow.Preset, explicitlySet map[stri
 	if explicitlySet["save-stats"] {
 		p.SaveStats = cliPreset.SaveStats
 	}
+	if explicitlySet["auto-stretch"] {
+		p.AutoStretch = cliPreset.AutoStretch
+	}
+	if explicitlySet["auto-stretch-target"] {
+		p.AutoStretchTarget = cliPreset.AutoStretchTarget
+	}
 
 	if err := validate(p); err != nil {
 		return renderflow.Preset{}, fmt.Errorf("profile %q: %w", profile, err)
@@ -142,6 +158,10 @@ func validate(p renderflow.Preset) error {
 		if math.IsNaN(gain) || math.IsInf(gain, 0) || gain < 0 {
 			return fmt.Errorf("RGB gain must be finite and non-negative")
 		}
+	}
+	if math.IsNaN(p.AutoStretchTarget) || math.IsInf(p.AutoStretchTarget, 0) ||
+		(p.AutoStretch && (p.AutoStretchTarget < 0.05 || p.AutoStretchTarget > 0.95)) {
+		return fmt.Errorf("auto stretch target must be in [0.05,0.95]")
 	}
 	if math.IsNaN(p.GreenSuppress) || p.GreenSuppress < 0 || p.GreenSuppress > 1 {
 		return fmt.Errorf("green suppression must be in [0,1]")

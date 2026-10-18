@@ -9,8 +9,8 @@ import (
 
 func TestProfilesAreAvailable(t *testing.T) {
 	got := Profiles()
-	if len(got) != 3 {
-		t.Fatalf("wanted 3 profiles, got %d", len(got))
+	if len(got) != 4 {
+		t.Fatalf("wanted 4 profiles, got %d", len(got))
 	}
 	for _, item := range got {
 		p, err := Lookup(item.Name)
@@ -82,5 +82,27 @@ func TestProfilesListIsCopied(t *testing.T) {
 	list[0].Name = "mutated"
 	if Profiles()[0].Name == "mutated" {
 		t.Fatal("profiles catalog was mutated")
+	}
+}
+
+func TestAutoStretchProfileAndOverrides(t *testing.T) {
+	p, err := Lookup("jwst_auto_v1")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !p.AutoStretch || p.AutoStretchTarget != 0.4 || !p.AutoWB {
+		t.Fatalf("bad auto profile: %+v", p)
+	}
+	manual := renderflow.Preset{AutoStretch: false, AutoStretchTarget: 0.55}
+	p, err = Resolve("jwst_auto_v1", manual, map[string]bool{"auto-stretch": true, "auto-stretch-target": true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if p.AutoStretch || p.AutoStretchTarget != 0.55 {
+		t.Fatalf("explicit overrides ignored: %+v", p)
+	}
+	manual = renderflow.Preset{AutoStretch: true, AutoStretchTarget: 1.2}
+	if _, err = Resolve("jwst_auto_v1", manual, map[string]bool{"auto-stretch": true, "auto-stretch-target": true}); err == nil {
+		t.Fatal("expected invalid auto stretch target")
 	}
 }

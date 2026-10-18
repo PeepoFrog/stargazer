@@ -7,20 +7,22 @@ import (
 
 func Build(opts cli.Options) (renderflow.Preset, error) {
 	manual := renderflow.Preset{
-		Name:          opts.PresetName,
-		Mode:          opts.StretchMode,
-		RLow:          opts.RLow,
-		RHigh:         opts.RHigh,
-		RGain:         opts.RGain,
-		GLow:          opts.GLow,
-		GHigh:         opts.GHigh,
-		GGain:         opts.GGain,
-		BLow:          opts.BLow,
-		BHigh:         opts.BHigh,
-		BGain:         opts.BGain,
-		AutoWB:        opts.AutoWB,
-		GreenSuppress: opts.GreenSuppress,
-		SaveStats:     opts.SaveStats,
+		Name:              opts.PresetName,
+		Mode:              opts.StretchMode,
+		RLow:              opts.RLow,
+		RHigh:             opts.RHigh,
+		RGain:             opts.RGain,
+		GLow:              opts.GLow,
+		GHigh:             opts.GHigh,
+		GGain:             opts.GGain,
+		BLow:              opts.BLow,
+		BHigh:             opts.BHigh,
+		BGain:             opts.BGain,
+		AutoWB:            opts.AutoWB,
+		GreenSuppress:     opts.GreenSuppress,
+		SaveStats:         opts.SaveStats,
+		AutoStretch:       opts.AutoStretch,
+		AutoStretchTarget: opts.AutoStretchTarget,
 	}
 	return Resolve(opts.Profile, manual, opts.ExplicitRenderFlags)
 }

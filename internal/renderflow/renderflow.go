@@ -29,9 +29,11 @@ type Preset struct {
 	BHigh float64 `json:"b_high"`
 	BGain float64 `json:"b_gain"`
 
-	AutoWB        bool    `json:"auto_wb"`
-	GreenSuppress float64 `json:"green_suppress"`
-	SaveStats     bool    `json:"save_stats"`
+	AutoWB            bool    `json:"auto_wb"`
+	GreenSuppress     float64 `json:"green_suppress"`
+	SaveStats         bool    `json:"save_stats"`
+	AutoStretch       bool    `json:"auto_stretch"`
+	AutoStretchTarget float64 `json:"auto_stretch_target"`
 }
 
 type GrayImage struct {
@@ -324,31 +326,23 @@ func RenderPresetWithStats(red, green, blue GrayImage, p Preset) (*image.RGBA, C
 	if p.RGain < 0 || p.GGain < 0 || p.BGain < 0 {
 		return nil, ColorStatistics{}, errors.New("RGB gains must be non-negative")
 	}
+	if p.AutoStretch && (math.IsNaN(p.AutoStretchTarget) || math.IsInf(p.AutoStretchTarget, 0) ||
+		(p.AutoStretchTarget != 0 && (p.AutoStretchTarget < 0.05 || p.AutoStretchTarget > 0.95))) {
+		return nil, ColorStatistics{}, errors.New("auto stretch target must be in [0.05,0.95]")
+	}
 
-	rLo := percentileFromSorted(red.Sorted, p.RLow)
-	rHi := percentileFromSorted(red.Sorted, p.RHigh)
-	gLo := percentileFromSorted(green.Sorted, p.GLow)
-	gHi := percentileFromSorted(green.Sorted, p.GHigh)
-	bLo := percentileFromSorted(blue.Sorted, p.BLow)
-	bHi := percentileFromSorted(blue.Sorted, p.BHigh)
-
-	if rHi <= rLo {
-		rHi = rLo + 1e-9
-	}
-	if gHi <= gLo {
-		gHi = gLo + 1e-9
-	}
-	if bHi <= bLo {
-		bHi = bLo + 1e-9
-	}
+	stretch := computeStretch(red, green, blue, p)
+	rLo, rHi := stretch.Bounds["red"].LowRaw, stretch.Bounds["red"].HighRaw
+	gLo, gHi := stretch.Bounds["green"].LowRaw, stretch.Bounds["green"].HighRaw
+	bLo, bHi := stretch.Bounds["blue"].LowRaw, stretch.Bounds["blue"].HighRaw
 
 	manual := [3]float64{p.RGain, p.GGain, p.BGain}
 	auto := [3]float64{1, 1, 1}
 	if p.AutoWB {
 		means := [3]float64{
-			stretchedMean(red, rLo, rHi, p.Mode),
-			stretchedMean(green, gLo, gHi, p.Mode),
-			stretchedMean(blue, bLo, bHi, p.Mode),
+			stretchedMean(red, rLo, rHi, p.Mode, stretch.Gamma),
+			stretchedMean(green, gLo, gHi, p.Mode, stretch.Gamma),
+			stretchedMean(blue, bLo, bHi, p.Mode, stretch.Gamma),
 		}
 		target := (means[0] + means[1] + means[2]) / 3
 		if target > 0 {
@@ -378,6 +372,7 @@ func RenderPresetWithStats(red, green, blue GrayImage, p Preset) (*image.RGBA, C
 		EffectiveGains: rgbMap(effective),
 		AutoWB:         p.AutoWB,
 		GreenSuppress:  greenSuppress,
+		AutoStretch:    stretch,
 	}
 
 	var beforeAcc, afterAcc [3]channelAccumulator
@@ -386,9 +381,9 @@ func RenderPresetWithStats(red, green, blue GrayImage, p Preset) (*image.RGBA, C
 		for x := 0; x < red.W; x++ {
 			i := y*red.W + x
 			rgb := [3]float64{
-				applyStretch(normalize(red.Pix[i], rLo, rHi), p.Mode),
-				applyStretch(normalize(green.Pix[i], gLo, gHi), p.Mode),
-				applyStretch(normalize(blue.Pix[i], bLo, bHi), p.Mode),
+				applyAutoTone(applyStretch(normalize(red.Pix[i], rLo, rHi), p.Mode), stretch.Gamma),
+				applyAutoTone(applyStretch(normalize(green.Pix[i], gLo, gHi), p.Mode), stretch.Gamma),
+				applyAutoTone(applyStretch(normalize(blue.Pix[i], bLo, bHi), p.Mode), stretch.Gamma),
 			}
 			for c := range rgb {
 				beforeAcc[c].add(rgb[c], false)
@@ -414,7 +409,7 @@ func RenderPresetWithStats(red, green, blue GrayImage, p Preset) (*image.RGBA, C
 	return dst, stats, nil
 }
 
-func stretchedMean(img GrayImage, lo, hi float64, mode string) float64 {
+func stretchedMean(img GrayImage, lo, hi float64, mode string, gamma float64) float64 {
 	if len(img.Pix) == 0 {
 		return 0
 	}
@@ -424,7 +419,7 @@ func stretchedMean(img GrayImage, lo, hi float64, mode string) float64 {
 		if math.IsNaN(px) || math.IsInf(px, 0) {
 			continue
 		}
-		sum += applyStretch(normalize(px, lo, hi), mode)
+		sum += applyAutoTone(applyStretch(normalize(px, lo, hi), mode), gamma)
 		n++
 	}
 	if n == 0 {

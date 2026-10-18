@@ -30,6 +30,7 @@ type ColorStatistics struct {
 	EffectiveGains map[string]float64           `json:"effective_gains"`
 	AutoWB         bool                         `json:"auto_wb_enabled"`
 	GreenSuppress  float64                      `json:"green_suppress"`
+	AutoStretch    AutoStretchStatistics        `json:"auto_stretch"`
 }
 
 type channelAccumulator struct {
