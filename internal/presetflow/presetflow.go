@@ -20,5 +20,6 @@ func Build(opts cli.Options) renderflow.Preset {
 		BGain:         opts.BGain,
 		AutoWB:        opts.AutoWB,
 		GreenSuppress: opts.GreenSuppress,
+		SaveStats:     opts.SaveStats,
 	}
 }

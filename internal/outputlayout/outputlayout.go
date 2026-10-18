@@ -13,6 +13,7 @@ type Layout struct {
 	RenderDir    string
 	ImagePath    string
 	MetadataPath string
+	StatsPath    string
 }
 
 func TelescopeOutputDirName(source string) string {
@@ -69,5 +70,6 @@ func Build(outDir, sourceName, targetName, presetName string) Layout {
 		RenderDir:    renderDir,
 		ImagePath:    filepath.Join(renderDir, baseName+"_"+SafeFileName(presetName)+".png"),
 		MetadataPath: filepath.Join(renderDir, baseName+"_"+SafeFileName(presetName)+"_metadata.json"),
+		StatsPath:    filepath.Join(renderDir, baseName+"_"+SafeFileName(presetName)+"_color_stats.json"),
 	}
 }

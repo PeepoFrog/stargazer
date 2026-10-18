@@ -80,6 +80,7 @@ func BuildCandidateRun(
 		"selected_channels":     materialized.SelectedChannels,
 		"files":                 materialized.Files,
 		"render_info":           renderInfo,
+		"color_statistics":      renderInfo.ColorStats,
 		"telescope_dir":         layout.TelescopeDir,
 		"object_dir":            layout.ObjectDir,
 		"image_path":            layout.ImagePath,

@@ -31,6 +31,7 @@ type Preset struct {
 
 	AutoWB        bool    `json:"auto_wb"`
 	GreenSuppress float64 `json:"green_suppress"`
+	SaveStats     bool    `json:"save_stats"`
 }
 
 type GrayImage struct {
@@ -44,6 +45,7 @@ type RenderInfo struct {
 	OriginalShapes map[string]string `json:"original_shapes"`
 	FinalShape     string            `json:"final_shape"`
 	ShapeAdjusted  bool              `json:"shape_adjusted"`
+	ColorStats     ColorStatistics   `json:"-"`
 }
 
 func readPixelsAsFloat64(img fitsio.Image, n int) ([]float64, error) {
@@ -205,10 +207,11 @@ func RenderAndSave(
 		return RenderInfo{}, fmt.Errorf("mkdir render dir: %w", err)
 	}
 
-	img, err := RenderPreset(redImg, greenImg, blueImg, preset)
+	img, stats, err := RenderPresetWithStats(redImg, greenImg, blueImg, preset)
 	if err != nil {
 		return RenderInfo{}, fmt.Errorf("render preset: %w", err)
 	}
+	info.ColorStats = stats
 
 	if err := SavePNG(layout.ImagePath, img); err != nil {
 		return RenderInfo{}, fmt.Errorf("save png: %w", err)
@@ -302,39 +305,24 @@ func percentileFromSorted(sortedVals []float64, p float64) float64 {
 	return sortedVals[lo]*(1-t) + sortedVals[hi]*t
 }
 
-func stretchedMean(img GrayImage, lo, hi float64, mode string) float64 {
-	var sum float64
-	var n int
-
-	for _, px := range img.Pix {
-		if math.IsNaN(px) || math.IsInf(px, 0) {
-			continue
-		}
-		v := normalize(px, lo, hi)
-		v = applyStretch(v, mode)
-		sum += v
-		n++
-	}
-
-	if n == 0 {
-		return 0
-	}
-	return sum / float64(n)
-}
-
-func clamp(x, lo, hi float64) float64 {
-	if x < lo {
-		return lo
-	}
-	if x > hi {
-		return hi
-	}
-	return x
-}
-
+// RenderPreset keeps the existing public API for callers that only want an image.
 func RenderPreset(red, green, blue GrayImage, p Preset) (*image.RGBA, error) {
+	img, _, err := RenderPresetWithStats(red, green, blue, p)
+	return img, err
+}
+
+// RenderPresetWithStats measures channel values immediately after stretch
+// (before gains/color correction) and as they appear in the final 8-bit PNG.
+func RenderPresetWithStats(red, green, blue GrayImage, p Preset) (*image.RGBA, ColorStatistics, error) {
 	if red.W != green.W || red.W != blue.W || red.H != green.H || red.H != blue.H {
-		return nil, errors.New("shape mismatch")
+		return nil, ColorStatistics{}, errors.New("shape mismatch")
+	}
+	if red.W <= 0 || red.H <= 0 || len(red.Pix) != red.W*red.H ||
+		len(green.Pix) != len(red.Pix) || len(blue.Pix) != len(red.Pix) {
+		return nil, ColorStatistics{}, errors.New("invalid image dimensions or pixel data")
+	}
+	if p.RGain < 0 || p.GGain < 0 || p.BGain < 0 {
+		return nil, ColorStatistics{}, errors.New("RGB gains must be non-negative")
 	}
 
 	rLo := percentileFromSorted(red.Sorted, p.RLow)
@@ -354,61 +342,105 @@ func RenderPreset(red, green, blue GrayImage, p Preset) (*image.RGBA, error) {
 		bHi = bLo + 1e-9
 	}
 
-	// Base manual gains
-	rGain := p.RGain
-	gGain := p.GGain
-	bGain := p.BGain
-
-	// Optional automatic white balance
+	manual := [3]float64{p.RGain, p.GGain, p.BGain}
+	auto := [3]float64{1, 1, 1}
 	if p.AutoWB {
-		rMean := stretchedMean(red, rLo, rHi, p.Mode)
-		gMean := stretchedMean(green, gLo, gHi, p.Mode)
-		bMean := stretchedMean(blue, bLo, bHi, p.Mode)
-
-		target := (rMean + gMean + bMean) / 3.0
+		means := [3]float64{
+			stretchedMean(red, rLo, rHi, p.Mode),
+			stretchedMean(green, gLo, gHi, p.Mode),
+			stretchedMean(blue, bLo, bHi, p.Mode),
+		}
+		target := (means[0] + means[1] + means[2]) / 3
 		if target > 0 {
-			if rMean > 0 {
-				rGain *= clamp(target/rMean, 0.5, 2.0)
-			}
-			if gMean > 0 {
-				gGain *= clamp(target/gMean, 0.5, 2.0)
-			}
-			if bMean > 0 {
-				bGain *= clamp(target/bMean, 0.5, 2.0)
+			for c := range auto {
+				if means[c] > 0 {
+					auto[c] = clamp(target/means[c], 0.5, 2.0)
+				}
 			}
 		}
 	}
+	effective := [3]float64{
+		manual[0] * auto[0],
+		manual[1] * auto[1],
+		manual[2] * auto[2],
+	}
+	greenSuppress := clamp(p.GreenSuppress, 0, 1)
 
-	greenSuppress := clamp(p.GreenSuppress, 0.0, 1.0)
+	stats := ColorStatistics{
+		PixelCount:     len(red.Pix),
+		Units:          "normalized_0_to_1",
+		BeforeStage:    "after_percentile_normalization_and_stretch_before_gains",
+		AfterStage:     "final_png_8bit_after_gains_autowb_green_suppression",
+		Before:         make(map[string]ChannelStatistics, 3),
+		After:          make(map[string]ChannelStatistics, 3),
+		ManualGains:    rgbMap(manual),
+		AutoWBGains:    rgbMap(auto),
+		EffectiveGains: rgbMap(effective),
+		AutoWB:         p.AutoWB,
+		GreenSuppress:  greenSuppress,
+	}
 
+	var beforeAcc, afterAcc [3]channelAccumulator
 	dst := image.NewRGBA(image.Rect(0, 0, red.W, red.H))
 	for y := 0; y < red.H; y++ {
 		for x := 0; x < red.W; x++ {
 			i := y*red.W + x
-
-			r := normalize(red.Pix[i], rLo, rHi)
-			g := normalize(green.Pix[i], gLo, gHi)
-			b := normalize(blue.Pix[i], bLo, bHi)
-
-			r = applyStretch(r, p.Mode) * rGain
-			g = applyStretch(g, p.Mode) * gGain
-			b = applyStretch(b, p.Mode) * bGain
-
-			// Optional excess green suppression
+			rgb := [3]float64{
+				applyStretch(normalize(red.Pix[i], rLo, rHi), p.Mode),
+				applyStretch(normalize(green.Pix[i], gLo, gHi), p.Mode),
+				applyStretch(normalize(blue.Pix[i], bLo, bHi), p.Mode),
+			}
+			for c := range rgb {
+				beforeAcc[c].add(rgb[c], false)
+				rgb[c] *= effective[c]
+			}
 			if greenSuppress > 0 {
-				excessGreen := math.Max(0, g-(r+b)/2.0)
-				g -= excessGreen * greenSuppress
+				excessGreen := math.Max(0, rgb[1]-(rgb[0]+rgb[2])/2)
+				rgb[1] -= excessGreen * greenSuppress
 			}
 
-			dst.SetRGBA(x, y, color.RGBA{
-				R: toByte(r),
-				G: toByte(g),
-				B: toByte(b),
-				A: 255,
-			})
+			// Measure the actual encoded values, plus clipping prior to encoding.
+			px := [3]uint8{toByte(rgb[0]), toByte(rgb[1]), toByte(rgb[2])}
+			for c := range px {
+				afterAcc[c].add(float64(px[c])/255.0, rgb[c] > 1)
+			}
+			dst.SetRGBA(x, y, color.RGBA{R: px[0], G: px[1], B: px[2], A: 255})
 		}
 	}
-	return dst, nil
+	for c, name := range []string{"red", "green", "blue"} {
+		stats.Before[name] = beforeAcc[c].result()
+		stats.After[name] = afterAcc[c].result()
+	}
+	return dst, stats, nil
+}
+
+func stretchedMean(img GrayImage, lo, hi float64, mode string) float64 {
+	if len(img.Pix) == 0 {
+		return 0
+	}
+	var sum float64
+	var n int
+	for _, px := range img.Pix {
+		if math.IsNaN(px) || math.IsInf(px, 0) {
+			continue
+		}
+		sum += applyStretch(normalize(px, lo, hi), mode)
+		n++
+	}
+	if n == 0 {
+		return 0
+	}
+	return sum / float64(n)
+}
+
+func clamp(x, lo, hi float64) float64 {
+	if x < lo {
+		return lo
+	}
+	if x > hi {
+		return hi
+	}
+	return x
 }
 
 func normalize(v, lo, hi float64) float64 {

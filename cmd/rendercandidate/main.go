@@ -19,9 +19,12 @@ func main() {
 		presetName = flag.String("preset-name", "default_v1", "preset name")
 		mode       = flag.String("mode", "sqrt", "stretch mode: linear, sqrt, log, asinh")
 
-		rGain = flag.Float64("r-gain", 1.00, "red channel gain")
-		gGain = flag.Float64("g-gain", 1.00, "green channel gain")
-		bGain = flag.Float64("b-gain", 1.10, "blue channel gain")
+		rGain         = flag.Float64("r-gain", 1.00, "red channel gain")
+		gGain         = flag.Float64("g-gain", 1.00, "green channel gain")
+		bGain         = flag.Float64("b-gain", 1.10, "blue channel gain")
+		autoWB        = flag.Bool("auto-wb", false, "automatically balance RGB channels")
+		greenSuppress = flag.Float64("green-suppress", 0, "green suppression strength (0..1)")
+		saveStats     = flag.Bool("save-stats", true, "save JSON color statistics next to PNG")
 
 		rLow  = flag.Float64("r-low", 0.20, "red lower percentile")
 		rHigh = flag.Float64("r-high", 99.7, "red upper percentile")
@@ -29,9 +32,6 @@ func main() {
 		gHigh = flag.Float64("g-high", 99.3, "green upper percentile")
 		bLow  = flag.Float64("b-low", 0.20, "blue lower percentile")
 		bHigh = flag.Float64("b-high", 99.7, "blue upper percentile")
-
-		autoWB        = flag.Bool("auto-wb", false, "auto white balance across RGB channels")
-		greenSuppress = flag.Float64("green-suppress", 0.0, "green suppression strength from 0.0 to 1.0")
 	)
 	flag.Parse()
 
@@ -99,6 +99,7 @@ func main() {
 		BGain:         *bGain,
 		AutoWB:        *autoWB,
 		GreenSuppress: *greenSuppress,
+		SaveStats:     *saveStats,
 	}
 
 	req, err := runflow.BuildRequestFromCatalogCandidate(*source, rec, *outDir, preset)

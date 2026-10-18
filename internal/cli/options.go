@@ -20,9 +20,12 @@ type Options struct {
 	PresetName  string
 	StretchMode string
 
-	RGain float64
-	GGain float64
-	BGain float64
+	RGain         float64
+	GGain         float64
+	BGain         float64
+	AutoWB        bool
+	GreenSuppress float64
+	SaveStats     bool
 
 	RLow  float64
 	RHigh float64
@@ -34,9 +37,6 @@ type Options struct {
 	AllowCalFits      bool
 	AllowSingleFilter bool
 	DebugSelection    bool
-
-	AutoWB        bool
-	GreenSuppress float64
 }
 
 func MustParseOptions() Options {
@@ -55,6 +55,9 @@ func MustParseOptions() Options {
 	rGain := flag.Float64("r-gain", 1.00, "red channel gain")
 	gGain := flag.Float64("g-gain", 1.00, "green channel gain")
 	bGain := flag.Float64("b-gain", 1.10, "blue channel gain")
+	autoWB := flag.Bool("auto-wb", false, "automatically balance RGB channels")
+	greenSuppress := flag.Float64("green-suppress", 0, "green suppression strength (0..1)")
+	saveStats := flag.Bool("save-stats", true, "save JSON color statistics next to PNG")
 
 	rLow := flag.Float64("r-low", 0.20, "red lower percentile")
 	rHigh := flag.Float64("r-high", 99.7, "red upper percentile")
@@ -67,8 +70,6 @@ func MustParseOptions() Options {
 	allowSingleFilter := flag.Bool("allow-single-filter", true, "allow fallback render when only one usable filter exists")
 	debugSelection := flag.Bool("debug-selection", false, "log selection summary and row skip reasons")
 
-	autoWB := flag.Bool("auto-wb", true, "auto white balance across RGB channels")
-	greenSuppress := flag.Float64("green-suppress", 0.35, "green suppression strength from 0.0 to 1.0")
 	flag.Parse()
 
 	opts := Options{
@@ -84,9 +85,12 @@ func MustParseOptions() Options {
 		PresetName:  *presetName,
 		StretchMode: *stretchMode,
 
-		RGain: *rGain,
-		GGain: *gGain,
-		BGain: *bGain,
+		RGain:         *rGain,
+		GGain:         *gGain,
+		BGain:         *bGain,
+		AutoWB:        *autoWB,
+		GreenSuppress: *greenSuppress,
+		SaveStats:     *saveStats,
 
 		RLow:  *rLow,
 		RHigh: *rHigh,
@@ -98,9 +102,6 @@ func MustParseOptions() Options {
 		AllowCalFits:      *allowCalFits,
 		AllowSingleFilter: *allowSingleFilter,
 		DebugSelection:    *debugSelection,
-
-		AutoWB:        *autoWB,
-		GreenSuppress: *greenSuppress,
 	}
 
 	validateOrExit(opts)

@@ -61,6 +61,7 @@ func DefaultPreset() renderflow.Preset {
 		BGain:         1.10,
 		AutoWB:        true,
 		GreenSuppress: 0.35,
+		SaveStats:     true,
 	}
 }
 
@@ -181,6 +182,27 @@ func RunCandidate(req RunRequest) (Result, error) {
 		return Result{}, err
 	}
 	log.Printf("Saved image: %s", layout.ImagePath)
+	stats := renderInfo.ColorStats
+	log.Printf("Color stats means (before -> after, normalized 0..1): R %.3f -> %.3f, G %.3f -> %.3f, B %.3f -> %.3f",
+		stats.Before["red"].Mean, stats.After["red"].Mean,
+		stats.Before["green"].Mean, stats.After["green"].Mean,
+		stats.Before["blue"].Mean, stats.After["blue"].Mean,
+	)
+	log.Printf("AutoWB gains: R %.3f G %.3f B %.3f; effective gains: R %.3f G %.3f B %.3f",
+		stats.AutoWBGains["red"], stats.AutoWBGains["green"], stats.AutoWBGains["blue"],
+		stats.EffectiveGains["red"], stats.EffectiveGains["green"], stats.EffectiveGains["blue"],
+	)
+	log.Printf("High clipping: R %.2f%% G %.2f%% B %.2f%%",
+		stats.After["red"].ClippedHighPercent,
+		stats.After["green"].ClippedHighPercent,
+		stats.After["blue"].ClippedHighPercent,
+	)
+	if req.Preset.SaveStats {
+		if err := metadataflow.WriteJSON(layout.StatsPath, stats); err != nil {
+			return Result{}, fmt.Errorf("save color statistics: %w", err)
+		}
+		log.Printf("Saved color statistics: %s", layout.StatsPath)
+	}
 
 	meta := metadataflow.BuildCandidateRun(
 		req.Source,
@@ -195,6 +217,9 @@ func RunCandidate(req RunRequest) (Result, error) {
 		renderInfo,
 	)
 
+	if req.Preset.SaveStats {
+		meta["stats_path"] = layout.StatsPath
+	}
 	if err := metadataflow.WriteJSON(layout.MetadataPath, meta); err != nil {
 		return Result{}, err
 	}
