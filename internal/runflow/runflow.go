@@ -68,6 +68,10 @@ func DefaultPreset() renderflow.Preset {
 		BackgroundStrength:   0.70,
 		BlackPoint:           0,
 		ShadowContrast:       1,
+		Destripe:             false,
+		DestripeStrength:     0.75,
+		DestripeAxis:         "columns",
+		DestripeWindow:       61,
 	}
 }
 
@@ -189,6 +193,15 @@ func RunCandidate(req RunRequest) (Result, error) {
 	}
 	log.Printf("Saved image: %s", layout.ImagePath)
 	stats := renderInfo.ColorStats
+	if stats.Destripe.Enabled {
+		log.Printf("Destriping: status=%s axis=%s strength=%.2f window=%d",
+			stats.Destripe.Status, stats.Destripe.Axis, stats.Destripe.Strength, stats.Destripe.Window)
+		for _, name := range []string{"red", "green", "blue"} {
+			ch := stats.Destripe.Channels[name]
+			log.Printf("Destriping %s: measured_lines=%d adjusted_lines=%d pixels=%d rms_raw=%.6g max_raw=%.6g",
+				name, ch.MeasuredLines, ch.AdjustedLines, ch.AdjustedPixels, ch.RMSCorrectionRaw, ch.MaxCorrectionRaw)
+		}
+	}
 	if stats.AutoStretch.Enabled {
 		log.Printf("Auto Stretch: reference P%.0f=%.4f, target=%.4f, gamma=%.3f, samples=%d",
 			stats.AutoStretch.ReferencePercentile, stats.AutoStretch.ReferenceBrightness,

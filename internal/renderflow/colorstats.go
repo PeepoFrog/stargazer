@@ -34,6 +34,7 @@ type ColorStatistics struct {
 	Background     BackgroundStatistics         `json:"background_neutralization"`
 	Stars          StarPreservationStatistics   `json:"star_preservation"`
 	BlackPoint     BlackPointStatistics         `json:"black_point_contrast"`
+	Destripe       DestripeStatistics           `json:"destriping"`
 }
 
 type channelAccumulator struct {

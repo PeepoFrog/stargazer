@@ -40,6 +40,10 @@ type Preset struct {
 	StarStrength         float64 `json:"star_strength"`
 	BlackPoint           float64 `json:"black_point"`
 	ShadowContrast       float64 `json:"shadow_contrast"`
+	Destripe             bool    `json:"destripe"`
+	DestripeStrength     float64 `json:"destripe_strength"`
+	DestripeAxis         string  `json:"destripe_axis"`
+	DestripeWindow       int     `json:"destripe_window"`
 }
 
 type GrayImage struct {
@@ -338,6 +342,9 @@ func RenderPresetWithStats(red, green, blue GrayImage, p Preset) (*image.RGBA, C
 	if err := ValidateBlackPoint(p); err != nil {
 		return nil, ColorStatistics{}, err
 	}
+	if err := ValidateDestripe(p); err != nil {
+		return nil, ColorStatistics{}, err
+	}
 	if p.RGain < 0 || p.GGain < 0 || p.BGain < 0 {
 		return nil, ColorStatistics{}, errors.New("RGB gains must be non-negative")
 	}
@@ -346,6 +353,10 @@ func RenderPresetWithStats(red, green, blue GrayImage, p Preset) (*image.RGBA, C
 		return nil, ColorStatistics{}, errors.New("auto stretch target must be in [0.05,0.95]")
 	}
 
+	// Correct detector-aligned additive stripes in FITS units, before
+	// selecting normalization bounds or calculating automatic color gains.
+	images, destripeStats := applyDestripe([3]GrayImage{red, green, blue}, p)
+	red, green, blue = images[0], images[1], images[2]
 	stretch := computeStretch(red, green, blue, p)
 	rLo, rHi := stretch.Bounds["red"].LowRaw, stretch.Bounds["red"].HighRaw
 	gLo, gHi := stretch.Bounds["green"].LowRaw, stretch.Bounds["green"].HighRaw
@@ -374,7 +385,7 @@ func RenderPresetWithStats(red, green, blue GrayImage, p Preset) (*image.RGBA, C
 		manual[2] * auto[2],
 	}
 	greenSuppress := clamp(p.GreenSuppress, 0, 1)
-	images := [3]GrayImage{red, green, blue}
+	images = [3]GrayImage{red, green, blue}
 	bounds := [3]StretchBounds{stretch.Bounds["red"], stretch.Bounds["green"], stretch.Bounds["blue"]}
 	backgroundStats, backgroundOffsets := estimateBackground(images, bounds, p, stretch.Gamma, effective, greenSuppress)
 	starStats := StarPreservationStatistics{Enabled: p.StarPreserve, Strength: p.StarStrength}
@@ -399,6 +410,7 @@ func RenderPresetWithStats(red, green, blue GrayImage, p Preset) (*image.RGBA, C
 		Background:     backgroundStats,
 		Stars:          starStats,
 		BlackPoint:     newBlackPointStatistics(p),
+		Destripe:       destripeStats,
 	}
 
 	var beforeAcc, afterAcc [3]channelAccumulator

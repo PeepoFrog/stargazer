@@ -29,6 +29,10 @@ func Build(opts cli.Options) (renderflow.Preset, error) {
 		StarStrength:         opts.StarStrength,
 		BlackPoint:           opts.BlackPoint,
 		ShadowContrast:       opts.ShadowContrast,
+		Destripe:             opts.Destripe,
+		DestripeStrength:     opts.DestripeStrength,
+		DestripeAxis:         opts.DestripeAxis,
+		DestripeWindow:       opts.DestripeWindow,
 	}
 	return Resolve(opts.Profile, manual, opts.ExplicitRenderFlags)
 }

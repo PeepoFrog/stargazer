@@ -37,6 +37,10 @@ type Options struct {
 	StarStrength         float64
 	BlackPoint           float64
 	ShadowContrast       float64
+	Destripe             bool
+	DestripeStrength     float64
+	DestripeAxis         string
+	DestripeWindow       int
 
 	RLow  float64
 	RHigh float64
@@ -79,6 +83,10 @@ func MustParseOptions() Options {
 	starStrength := flag.Float64("star-strength", 0.85, "star highlight preservation strength (0..1)")
 	blackPoint := flag.Float64("black-point", 0, "normalized black-point threshold (0..0.4)")
 	shadowContrast := flag.Float64("shadow-contrast", 1.0, "shadow contrast (0.5..3; 1=neutral)")
+	destripe := flag.Bool("destripe", false, "remove narrow detector-aligned striping from FITS data")
+	destripeStrength := flag.Float64("destripe-strength", 0.75, "destriping strength (0..1)")
+	destripeAxis := flag.String("destripe-axis", "columns", "stripe orientation: columns, rows, both")
+	destripeWindow := flag.Int("destripe-window", 61, "odd local background window in pixels (7..201)")
 
 	rLow := flag.Float64("r-low", 0.20, "red lower percentile")
 	rHigh := flag.Float64("r-high", 99.7, "red upper percentile")
@@ -126,6 +134,10 @@ func MustParseOptions() Options {
 		StarStrength:         *starStrength,
 		BlackPoint:           *blackPoint,
 		ShadowContrast:       *shadowContrast,
+		Destripe:             *destripe,
+		DestripeStrength:     *destripeStrength,
+		DestripeAxis:         *destripeAxis,
+		DestripeWindow:       *destripeWindow,
 
 		RLow:  *rLow,
 		RHigh: *rHigh,

@@ -22,6 +22,7 @@ var availableProfiles = []ProfileInfo{
 	{Name: "jwst_auto_bg_v1", Description: "Adaptive stretch, AutoWB, and optional-background sampling enabled"},
 	{Name: "jwst_auto_stars_v1", Description: "Auto stretch and white balance with compact-source color preservation, no background correction"},
 	{Name: "jwst_auto_contrast_v1", Description: "Auto stretch, white balance, deeper blacks and stronger shadow contrast"},
+	{Name: "jwst_auto_destripe_v1", Description: "Auto stretch, neutral color, robust detector-column destriping and moderate shadow contrast"},
 }
 
 // Profiles returns a copy of the supported profile catalog.
@@ -84,6 +85,17 @@ func Lookup(name string) (renderflow.Preset, error) {
 			AutoWB: true, GreenSuppress: 0.35, SaveStats: true, StarStrength: 0.85,
 			AutoStretch: true, AutoStretchTarget: 0.40,
 			BlackPoint: 0.06, ShadowContrast: 1.25,
+		}, nil
+	case "jwst_auto_destripe_v1":
+		return renderflow.Preset{
+			Name: "jwst_auto_destripe_v1", Mode: "sqrt",
+			RLow: 0.20, RHigh: 99.7, RGain: 1,
+			GLow: 0.30, GHigh: 99.3, GGain: 1,
+			BLow: 0.20, BHigh: 99.7, BGain: 1,
+			AutoWB: true, GreenSuppress: 0.35, SaveStats: true,
+			AutoStretch: true, AutoStretchTarget: 0.40,
+			BlackPoint: 0.04, ShadowContrast: 1.20,
+			Destripe: true, DestripeStrength: 0.75, DestripeAxis: "columns", DestripeWindow: 61,
 		}, nil
 	case "jwst_auto_stars_v1":
 		return renderflow.Preset{
@@ -182,6 +194,18 @@ func Resolve(profile string, cliPreset renderflow.Preset, explicitlySet map[stri
 	if explicitlySet["shadow-contrast"] {
 		p.ShadowContrast = cliPreset.ShadowContrast
 	}
+	if explicitlySet["destripe"] {
+		p.Destripe = cliPreset.Destripe
+	}
+	if explicitlySet["destripe-strength"] {
+		p.DestripeStrength = cliPreset.DestripeStrength
+	}
+	if explicitlySet["destripe-axis"] {
+		p.DestripeAxis = cliPreset.DestripeAxis
+	}
+	if explicitlySet["destripe-window"] {
+		p.DestripeWindow = cliPreset.DestripeWindow
+	}
 
 	if err := validate(p); err != nil {
 		return renderflow.Preset{}, fmt.Errorf("profile %q: %w", profile, err)
@@ -224,6 +248,9 @@ func validate(p renderflow.Preset) error {
 		return fmt.Errorf("green suppression must be in [0,1]")
 	}
 	if err := renderflow.ValidateBlackPoint(p); err != nil {
+		return err
+	}
+	if err := renderflow.ValidateDestripe(p); err != nil {
 		return err
 	}
 	return nil

@@ -9,8 +9,8 @@ import (
 
 func TestProfilesAreAvailable(t *testing.T) {
 	got := Profiles()
-	if len(got) != 7 {
-		t.Fatalf("wanted 7 profiles, got %d", len(got))
+	if len(got) != 8 {
+		t.Fatalf("wanted 8 profiles, got %d", len(got))
 	}
 	for _, item := range got {
 		p, err := Lookup(item.Name)
@@ -177,5 +177,32 @@ func TestBlackPointProfileAndOverrides(t *testing.T) {
 	manual.ShadowContrast = 5
 	if _, err = Resolve("jwst_auto_contrast_v1", manual, map[string]bool{"shadow-contrast": true}); err == nil {
 		t.Fatal("invalid contrast accepted")
+	}
+}
+
+func TestDestripeProfileAndOverrides(t *testing.T) {
+	p, err := Lookup("jwst_auto_destripe_v1")
+	if err != nil || !p.Destripe || !p.AutoStretch || p.DestripeStrength != 0.75 || p.DestripeAxis != "columns" || p.DestripeWindow != 61 {
+		t.Fatalf("wrong destripe profile: %+v %v", p, err)
+	}
+	manual := renderflow.Preset{Destripe: true, DestripeStrength: 0.33, DestripeAxis: "both", DestripeWindow: 41}
+	p, err = Resolve("jwst_auto_destripe_v1", manual, map[string]bool{
+		"destripe-strength": true, "destripe-axis": true, "destripe-window": true,
+	})
+	if err != nil || p.DestripeStrength != 0.33 || p.DestripeAxis != "both" || p.DestripeWindow != 41 {
+		t.Fatalf("destripe overrides failed: %+v %v", p, err)
+	}
+	manual.DestripeWindow = 40
+	if _, err := Resolve("jwst_auto_destripe_v1", manual, map[string]bool{"destripe-window": true}); err == nil {
+		t.Fatal("even destripe window should fail")
+	}
+	manual.DestripeWindow = 41
+	manual.DestripeAxis = "diagonal"
+	if _, err := Resolve("jwst_auto_destripe_v1", manual, map[string]bool{"destripe-axis": true}); err == nil {
+		t.Fatal("unsupported axis should fail")
+	}
+	p, err = Resolve("jwst_auto_destripe_v1", renderflow.Preset{Destripe: false}, map[string]bool{"destripe": true})
+	if err != nil || p.Destripe {
+		t.Fatalf("cannot disable destriping: %+v %v", p, err)
 	}
 }
