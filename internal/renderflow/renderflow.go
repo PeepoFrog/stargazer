@@ -38,6 +38,8 @@ type Preset struct {
 	BackgroundStrength   float64 `json:"background_strength"`
 	StarPreserve         bool    `json:"star_preserve"`
 	StarStrength         float64 `json:"star_strength"`
+	BlackPoint           float64 `json:"black_point"`
+	ShadowContrast       float64 `json:"shadow_contrast"`
 }
 
 type GrayImage struct {
@@ -333,6 +335,9 @@ func RenderPresetWithStats(red, green, blue GrayImage, p Preset) (*image.RGBA, C
 	if !finite(p.StarStrength) || p.StarStrength < 0 || p.StarStrength > 1 {
 		return nil, ColorStatistics{}, errors.New("star strength must be in [0,1]")
 	}
+	if err := ValidateBlackPoint(p); err != nil {
+		return nil, ColorStatistics{}, err
+	}
 	if p.RGain < 0 || p.GGain < 0 || p.BGain < 0 {
 		return nil, ColorStatistics{}, errors.New("RGB gains must be non-negative")
 	}
@@ -393,6 +398,7 @@ func RenderPresetWithStats(red, green, blue GrayImage, p Preset) (*image.RGBA, C
 		AutoStretch:    stretch,
 		Background:     backgroundStats,
 		Stars:          starStats,
+		BlackPoint:     newBlackPointStatistics(p),
 	}
 
 	var beforeAcc, afterAcc [3]channelAccumulator
@@ -428,6 +434,16 @@ func RenderPresetWithStats(red, green, blue GrayImage, p Preset) (*image.RGBA, C
 				}
 			}
 
+			// Keep channel ratios stable while adjusting the black point and shadows.
+			// This runs after background correction and star highlight preservation.
+			rgb, crushed, changed := applyBlackPointRGB(rgb, p.BlackPoint, stats.BlackPoint.ShadowContrast)
+			if changed {
+				stats.BlackPoint.AdjustedPixels++
+			}
+			if crushed {
+				stats.BlackPoint.BlackenedPixels++
+			}
+
 			// Measure the actual encoded values, plus clipping prior to encoding.
 			px := [3]uint8{toByte(rgb[0]), toByte(rgb[1]), toByte(rgb[2])}
 			for c := range px {
@@ -438,6 +454,9 @@ func RenderPresetWithStats(red, green, blue GrayImage, p Preset) (*image.RGBA, C
 	}
 	if stats.Stars.Enabled {
 		stats.AfterStage += "_stellar_highlight_compression"
+	}
+	if stats.BlackPoint.Enabled {
+		stats.AfterStage += "_black_point_shadow_contrast"
 	}
 	for c, name := range []string{"red", "green", "blue"} {
 		stats.Before[name] = beforeAcc[c].result()

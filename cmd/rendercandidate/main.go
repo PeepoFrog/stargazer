@@ -35,6 +35,8 @@ func main() {
 		backgroundStrength   = flag.Float64("background-strength", 0.70, "background neutralization strength (0..1)")
 		starPreserve         = flag.Bool("star-preserve", false, "preserve RGB ratios in bright compact sources")
 		starStrength         = flag.Float64("star-strength", 0.85, "star highlight preservation strength (0..1)")
+		blackPoint           = flag.Float64("black-point", 0, "normalized black-point threshold (0..0.4)")
+		shadowContrast       = flag.Float64("shadow-contrast", 1.0, "shadow contrast (0.5..3; 1=neutral)")
 
 		rLow  = flag.Float64("r-low", 0.20, "red lower percentile")
 		rHigh = flag.Float64("r-high", 99.7, "red upper percentile")
@@ -122,6 +124,8 @@ func main() {
 		BackgroundStrength:   *backgroundStrength,
 		StarPreserve:         *starPreserve,
 		StarStrength:         *starStrength,
+		BlackPoint:           *blackPoint,
+		ShadowContrast:       *shadowContrast,
 	}
 
 	explicit := make(map[string]bool)
@@ -130,7 +134,7 @@ func main() {
 	if err != nil {
 		log.Fatalf("resolve render profile: %v", err)
 	}
-	log.Printf("Rendering with preset=%q mode=%s auto_wb=%t green_suppress=%.2f auto_stretch=%t background_neutralize=%t star_preserve=%t", preset.Name, preset.Mode, preset.AutoWB, preset.GreenSuppress, preset.AutoStretch, preset.BackgroundNeutralize, preset.StarPreserve)
+	log.Printf("Rendering with preset=%q mode=%s auto_wb=%t green_suppress=%.2f auto_stretch=%t background_neutralize=%t star_preserve=%t black_point=%.3f shadow_contrast=%.2f", preset.Name, preset.Mode, preset.AutoWB, preset.GreenSuppress, preset.AutoStretch, preset.BackgroundNeutralize, preset.StarPreserve, preset.BlackPoint, preset.ShadowContrast)
 
 	req, err := runflow.BuildRequestFromCatalogCandidate(*source, rec, *outDir, preset)
 	if err != nil {

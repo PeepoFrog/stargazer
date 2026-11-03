@@ -66,6 +66,8 @@ func DefaultPreset() renderflow.Preset {
 		AutoStretchTarget:    0.40,
 		BackgroundNeutralize: false,
 		BackgroundStrength:   0.70,
+		BlackPoint:           0,
+		ShadowContrast:       1,
 	}
 }
 

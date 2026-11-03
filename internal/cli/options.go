@@ -35,6 +35,8 @@ type Options struct {
 	BackgroundStrength   float64
 	StarPreserve         bool
 	StarStrength         float64
+	BlackPoint           float64
+	ShadowContrast       float64
 
 	RLow  float64
 	RHigh float64
@@ -75,6 +77,8 @@ func MustParseOptions() Options {
 	backgroundStrength := flag.Float64("background-strength", 0.70, "background neutralization strength (0..1)")
 	starPreserve := flag.Bool("star-preserve", false, "preserve RGB ratios in bright compact sources")
 	starStrength := flag.Float64("star-strength", 0.85, "star highlight preservation strength (0..1)")
+	blackPoint := flag.Float64("black-point", 0, "normalized black-point threshold (0..0.4)")
+	shadowContrast := flag.Float64("shadow-contrast", 1.0, "shadow contrast (0.5..3; 1=neutral)")
 
 	rLow := flag.Float64("r-low", 0.20, "red lower percentile")
 	rHigh := flag.Float64("r-high", 99.7, "red upper percentile")
@@ -120,6 +124,8 @@ func MustParseOptions() Options {
 		BackgroundStrength:   *backgroundStrength,
 		StarPreserve:         *starPreserve,
 		StarStrength:         *starStrength,
+		BlackPoint:           *blackPoint,
+		ShadowContrast:       *shadowContrast,
 
 		RLow:  *rLow,
 		RHigh: *rHigh,

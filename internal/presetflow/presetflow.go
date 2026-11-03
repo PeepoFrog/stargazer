@@ -27,6 +27,8 @@ func Build(opts cli.Options) (renderflow.Preset, error) {
 		BackgroundStrength:   opts.BackgroundStrength,
 		StarPreserve:         opts.StarPreserve,
 		StarStrength:         opts.StarStrength,
+		BlackPoint:           opts.BlackPoint,
+		ShadowContrast:       opts.ShadowContrast,
 	}
 	return Resolve(opts.Profile, manual, opts.ExplicitRenderFlags)
 }

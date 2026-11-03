@@ -9,8 +9,8 @@ import (
 
 func TestProfilesAreAvailable(t *testing.T) {
 	got := Profiles()
-	if len(got) != 6 {
-		t.Fatalf("wanted 6 profiles, got %d", len(got))
+	if len(got) != 7 {
+		t.Fatalf("wanted 7 profiles, got %d", len(got))
 	}
 	for _, item := range got {
 		p, err := Lookup(item.Name)
@@ -153,5 +153,29 @@ func TestEnableStarsOnExistingProfile(t *testing.T) {
 	p, err := Resolve("jwst_auto_v1", manual, map[string]bool{"star-preserve": true})
 	if err != nil || !p.StarPreserve || p.StarStrength != 0.85 {
 		t.Fatalf("existing profile cannot enable stars with flag: %+v %v", p, err)
+	}
+}
+
+func TestBlackPointProfileAndOverrides(t *testing.T) {
+	p, err := Lookup("jwst_auto_contrast_v1")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if p.BlackPoint != 0.06 || p.ShadowContrast != 1.25 || !p.AutoStretch || p.BackgroundNeutralize {
+		t.Fatalf("wrong contrast profile: %+v", p)
+	}
+	manual := renderflow.Preset{BlackPoint: 0.12, ShadowContrast: 1.6}
+	p, err = Resolve("jwst_auto_contrast_v1", manual, map[string]bool{"black-point": true, "shadow-contrast": true})
+	if err != nil || p.BlackPoint != 0.12 || p.ShadowContrast != 1.6 {
+		t.Fatalf("override failed: %+v %v", p, err)
+	}
+	manual.BlackPoint = -0.1
+	if _, err = Resolve("jwst_auto_contrast_v1", manual, map[string]bool{"black-point": true}); err == nil {
+		t.Fatal("invalid black point accepted")
+	}
+	manual.BlackPoint = 0.1
+	manual.ShadowContrast = 5
+	if _, err = Resolve("jwst_auto_contrast_v1", manual, map[string]bool{"shadow-contrast": true}); err == nil {
+		t.Fatal("invalid contrast accepted")
 	}
 }

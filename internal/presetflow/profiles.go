@@ -21,6 +21,7 @@ var availableProfiles = []ProfileInfo{
 	{Name: "jwst_auto_v1", Description: "Adaptive FITS bounds and auto tone with white balance"},
 	{Name: "jwst_auto_bg_v1", Description: "Adaptive stretch, AutoWB, and optional-background sampling enabled"},
 	{Name: "jwst_auto_stars_v1", Description: "Auto stretch and white balance with compact-source color preservation, no background correction"},
+	{Name: "jwst_auto_contrast_v1", Description: "Auto stretch, white balance, deeper blacks and stronger shadow contrast"},
 }
 
 // Profiles returns a copy of the supported profile catalog.
@@ -73,6 +74,16 @@ func Lookup(name string) (renderflow.Preset, error) {
 			AutoWB: true, GreenSuppress: 0.35, SaveStats: true, StarStrength: 0.85,
 			AutoStretch: true, AutoStretchTarget: 0.40,
 			BackgroundNeutralize: true, BackgroundStrength: 0.70,
+		}, nil
+	case "jwst_auto_contrast_v1":
+		return renderflow.Preset{
+			Name: "jwst_auto_contrast_v1", Mode: "sqrt",
+			RLow: 0.20, RHigh: 99.7, RGain: 1.00,
+			GLow: 0.30, GHigh: 99.3, GGain: 1.00,
+			BLow: 0.20, BHigh: 99.7, BGain: 1.00,
+			AutoWB: true, GreenSuppress: 0.35, SaveStats: true, StarStrength: 0.85,
+			AutoStretch: true, AutoStretchTarget: 0.40,
+			BlackPoint: 0.06, ShadowContrast: 1.25,
 		}, nil
 	case "jwst_auto_stars_v1":
 		return renderflow.Preset{
@@ -165,6 +176,12 @@ func Resolve(profile string, cliPreset renderflow.Preset, explicitlySet map[stri
 	if explicitlySet["star-strength"] {
 		p.StarStrength = cliPreset.StarStrength
 	}
+	if explicitlySet["black-point"] {
+		p.BlackPoint = cliPreset.BlackPoint
+	}
+	if explicitlySet["shadow-contrast"] {
+		p.ShadowContrast = cliPreset.ShadowContrast
+	}
 
 	if err := validate(p); err != nil {
 		return renderflow.Preset{}, fmt.Errorf("profile %q: %w", profile, err)
@@ -205,6 +222,9 @@ func validate(p renderflow.Preset) error {
 	}
 	if math.IsNaN(p.GreenSuppress) || p.GreenSuppress < 0 || p.GreenSuppress > 1 {
 		return fmt.Errorf("green suppression must be in [0,1]")
+	}
+	if err := renderflow.ValidateBlackPoint(p); err != nil {
+		return err
 	}
 	return nil
 }

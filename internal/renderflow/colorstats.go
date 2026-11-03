@@ -33,6 +33,7 @@ type ColorStatistics struct {
 	AutoStretch    AutoStretchStatistics        `json:"auto_stretch"`
 	Background     BackgroundStatistics         `json:"background_neutralization"`
 	Stars          StarPreservationStatistics   `json:"star_preservation"`
+	BlackPoint     BlackPointStatistics         `json:"black_point_contrast"`
 }
 
 type channelAccumulator struct {
