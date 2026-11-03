@@ -9,8 +9,8 @@ import (
 
 func TestProfilesAreAvailable(t *testing.T) {
 	got := Profiles()
-	if len(got) != 9 {
-		t.Fatalf("wanted 9 profiles, got %d", len(got))
+	if len(got) != 10 {
+		t.Fatalf("wanted 10 profiles, got %d", len(got))
 	}
 	for _, item := range got {
 		p, err := Lookup(item.Name)
@@ -221,5 +221,30 @@ func TestRowColProfileOverrides(t *testing.T) {
 	manual.RowColWindow = 42
 	if _, err = Resolve("jwst_auto_rowcol_v1", manual, overrides); err == nil {
 		t.Fatal("invalid window accepted")
+	}
+}
+
+func TestDenoiseProfileAndOverrides(t *testing.T) {
+	p, err := Lookup("jwst_auto_denoise_v1")
+	if err != nil || !p.Denoise || !p.Destripe || p.RowColCorrect || p.DenoiseRadius != 2 || p.DenoiseStrength != 0.55 {
+		t.Fatalf("invalid denoise profile: %+v %v", p, err)
+	}
+	manual := renderflow.Preset{Denoise: false, DenoiseStrength: 0.25, DenoiseChroma: 0.6, DenoiseRadius: 1}
+	overrides := map[string]bool{"denoise": true, "denoise-strength": true, "denoise-chroma": true, "denoise-radius": true}
+	p, err = Resolve("jwst_auto_denoise_v1", manual, overrides)
+	if err != nil || p.Denoise || p.DenoiseStrength != 0.25 || p.DenoiseChroma != 0.6 || p.DenoiseRadius != 1 {
+		t.Fatalf("overrides failed %+v %v", p, err)
+	}
+	manual.DenoiseRadius = 6
+	if _, err = Resolve("jwst_auto_denoise_v1", manual, overrides); err == nil {
+		t.Fatal("invalid radius accepted")
+	}
+}
+
+func TestDenoiseEnableOnLegacyAutoProfile(t *testing.T) {
+	manual := renderflow.Preset{Denoise: true, DenoiseStrength: 0.55, DenoiseRadius: 2, DenoiseChroma: 0.85}
+	p, err := Resolve("jwst_auto_v1", manual, map[string]bool{"denoise": true})
+	if err != nil || !p.Denoise || p.DenoiseStrength != 0.55 || p.DenoiseRadius != 2 || p.DenoiseChroma != 0.85 {
+		t.Fatalf("-denoise on existing auto profile did not work: %+v, %v", p, err)
 	}
 }

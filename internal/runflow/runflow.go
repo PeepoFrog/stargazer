@@ -77,6 +77,10 @@ func DefaultPreset() renderflow.Preset {
 		RowColAxis:           "columns",
 		RowColWindow:         101,
 		RowColPercentile:     25,
+		Denoise:              false,
+		DenoiseStrength:      0.55,
+		DenoiseRadius:        2,
+		DenoiseChroma:        0.85,
 	}
 }
 
@@ -206,6 +210,10 @@ func RunCandidate(req RunRequest) (Result, error) {
 			log.Printf("Destriping %s: measured_lines=%d adjusted_lines=%d pixels=%d rms_raw=%.6g max_raw=%.6g",
 				name, ch.MeasuredLines, ch.AdjustedLines, ch.AdjustedPixels, ch.RMSCorrectionRaw, ch.MaxCorrectionRaw)
 		}
+	}
+	if stats.Denoise.Enabled {
+		log.Printf("Denoising: status=%s strength=%.2f chroma=%.2f radius=%d adjusted_pixels=%d protected_stars=%d mean_rgb_change=%.5f",
+			stats.Denoise.Status, stats.Denoise.Strength, stats.Denoise.Chroma, stats.Denoise.Radius, stats.Denoise.AdjustedPixels, stats.Denoise.ProtectedPixels, stats.Denoise.MeanAbsoluteRGBChange)
 	}
 	if stats.RowCol.Enabled {
 		log.Printf("Background Row/Column: status=%s axis=%s strength=%.2f window=%d percentile=%.1f", stats.RowCol.Status, stats.RowCol.Axis, stats.RowCol.Strength, stats.RowCol.Window, stats.RowCol.BackgroundPercentile)

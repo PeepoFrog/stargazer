@@ -46,6 +46,10 @@ type Options struct {
 	RowColAxis           string
 	RowColWindow         int
 	RowColPercentile     float64
+	Denoise              bool
+	DenoiseStrength      float64
+	DenoiseRadius        int
+	DenoiseChroma        float64
 
 	RLow  float64
 	RHigh float64
@@ -97,6 +101,10 @@ func MustParseOptions() Options {
 	rowColAxis := flag.String("rowcol-axis", "columns", "row/column bias axis: columns, rows, both")
 	rowColWindow := flag.Int("rowcol-window", 101, "odd smoothing window in pixels (21..501)")
 	rowColPercentile := flag.Float64("rowcol-percentile", 25, "low background quantile (5..45)")
+	denoise := flag.Bool("denoise", false, "apply edge-aware RGB denoising after tone corrections")
+	denoiseStrength := flag.Float64("denoise-strength", 0.55, "luminance denoising strength (0..1)")
+	denoiseRadius := flag.Int("denoise-radius", 2, "spatial radius in pixels (1..3)")
+	denoiseChroma := flag.Float64("denoise-chroma", 0.85, "relative chromatic denoising strength (0..1)")
 
 	rLow := flag.Float64("r-low", 0.20, "red lower percentile")
 	rHigh := flag.Float64("r-high", 99.7, "red upper percentile")
@@ -153,6 +161,10 @@ func MustParseOptions() Options {
 		RowColAxis:           *rowColAxis,
 		RowColWindow:         *rowColWindow,
 		RowColPercentile:     *rowColPercentile,
+		Denoise:              *denoise,
+		DenoiseStrength:      *denoiseStrength,
+		DenoiseRadius:        *denoiseRadius,
+		DenoiseChroma:        *denoiseChroma,
 
 		RLow:  *rLow,
 		RHigh: *rHigh,

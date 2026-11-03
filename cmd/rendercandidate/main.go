@@ -46,6 +46,10 @@ func main() {
 		rowColAxis           = flag.String("rowcol-axis", "columns", "background correction axis: columns, rows, both")
 		rowColWindow         = flag.Int("rowcol-window", 101, "odd smoothing window in pixels (21..501)")
 		rowColPercentile     = flag.Float64("rowcol-percentile", 25, "background percentile (5..45)")
+		denoise              = flag.Bool("denoise", false, "reduce spatial and color noise while retaining stars")
+		denoiseStrength      = flag.Float64("denoise-strength", 0.55, "luminance denoise strength (0..1)")
+		denoiseRadius        = flag.Int("denoise-radius", 2, "denoise neighborhood radius (1..3)")
+		denoiseChroma        = flag.Float64("denoise-chroma", 0.85, "relative chroma denoise strength (0..1)")
 
 		rLow  = flag.Float64("r-low", 0.20, "red lower percentile")
 		rHigh = flag.Float64("r-high", 99.7, "red upper percentile")
@@ -144,6 +148,10 @@ func main() {
 		RowColAxis:           *rowColAxis,
 		RowColWindow:         *rowColWindow,
 		RowColPercentile:     *rowColPercentile,
+		Denoise:              *denoise,
+		DenoiseStrength:      *denoiseStrength,
+		DenoiseRadius:        *denoiseRadius,
+		DenoiseChroma:        *denoiseChroma,
 	}
 
 	explicit := make(map[string]bool)

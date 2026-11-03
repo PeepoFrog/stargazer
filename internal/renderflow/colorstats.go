@@ -36,6 +36,7 @@ type ColorStatistics struct {
 	BlackPoint     BlackPointStatistics         `json:"black_point_contrast"`
 	Destripe       DestripeStatistics           `json:"destriping"`
 	RowCol         RowColStatistics             `json:"background_row_column"`
+	Denoise        DenoiseStatistics            `json:"noise_suppression"`
 }
 
 type channelAccumulator struct {

@@ -49,6 +49,10 @@ type Preset struct {
 	RowColAxis           string  `json:"rowcol_axis"`
 	RowColWindow         int     `json:"rowcol_window"`
 	RowColPercentile     float64 `json:"rowcol_percentile"`
+	Denoise              bool    `json:"denoise"`
+	DenoiseStrength      float64 `json:"denoise_strength"`
+	DenoiseRadius        int     `json:"denoise_radius"`
+	DenoiseChroma        float64 `json:"denoise_chroma"`
 }
 
 type GrayImage struct {
@@ -353,6 +357,9 @@ func RenderPresetWithStats(red, green, blue GrayImage, p Preset) (*image.RGBA, C
 	if err := ValidateRowCol(p); err != nil {
 		return nil, ColorStatistics{}, err
 	}
+	if err := ValidateDenoise(p); err != nil {
+		return nil, ColorStatistics{}, err
+	}
 	if p.RGain < 0 || p.GGain < 0 || p.BGain < 0 {
 		return nil, ColorStatistics{}, errors.New("RGB gains must be non-negative")
 	}
@@ -422,10 +429,19 @@ func RenderPresetWithStats(red, green, blue GrayImage, p Preset) (*image.RGBA, C
 		BlackPoint:     newBlackPointStatistics(p),
 		Destripe:       destripeStats,
 		RowCol:         rowColStats,
+		Denoise:        newDenoiseStatistics(p),
 	}
 
 	var beforeAcc, afterAcc [3]channelAccumulator
 	dst := image.NewRGBA(image.Rect(0, 0, red.W, red.H))
+	// Only allocate an extra RGB frame when denoising is enabled. This keeps
+	// the legacy path byte-for-byte equivalent to earlier Stargazer releases.
+	var pending [][3]float64
+	var valid []bool
+	if p.Denoise && p.DenoiseStrength > 0 {
+		pending = make([][3]float64, len(red.Pix))
+		valid = make([]bool, len(red.Pix))
+	}
 	for y := 0; y < red.H; y++ {
 		for x := 0; x < red.W; x++ {
 			i := y*red.W + x
@@ -467,13 +483,31 @@ func RenderPresetWithStats(red, green, blue GrayImage, p Preset) (*image.RGBA, C
 				stats.BlackPoint.BlackenedPixels++
 			}
 
-			// Measure the actual encoded values, plus clipping prior to encoding.
+			if pending != nil {
+				pending[i] = rgb
+				valid[i] = !blankFootprint(images, i) && (rgb[0] != 0 || rgb[1] != 0 || rgb[2] != 0)
+				continue
+			}
+			// Legacy output when denoising is disabled (or strength == 0).
 			px := [3]uint8{toByte(rgb[0]), toByte(rgb[1]), toByte(rgb[2])}
 			for c := range px {
 				afterAcc[c].add(float64(px[c])/255.0, rgb[c] > 1)
 			}
 			dst.SetRGBA(x, y, color.RGBA{R: px[0], G: px[1], B: px[2], A: 255})
 		}
+	}
+	if pending != nil {
+		pending, stats.Denoise = applyDenoiseRGB(pending, valid, red.W, red.H, p)
+		for i, rgb := range pending {
+			px := [3]uint8{toByte(rgb[0]), toByte(rgb[1]), toByte(rgb[2])}
+			for c := range px {
+				afterAcc[c].add(float64(px[c])/255.0, rgb[c] > 1)
+			}
+			dst.SetRGBA(i%red.W, i/red.W, color.RGBA{R: px[0], G: px[1], B: px[2], A: 255})
+		}
+	}
+	if stats.Denoise.Applied {
+		stats.AfterStage += "_edge_aware_denoise"
 	}
 	if stats.Stars.Enabled {
 		stats.AfterStage += "_stellar_highlight_compression"

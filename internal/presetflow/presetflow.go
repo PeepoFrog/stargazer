@@ -38,6 +38,10 @@ func Build(opts cli.Options) (renderflow.Preset, error) {
 		RowColAxis:           opts.RowColAxis,
 		RowColWindow:         opts.RowColWindow,
 		RowColPercentile:     opts.RowColPercentile,
+		Denoise:              opts.Denoise,
+		DenoiseStrength:      opts.DenoiseStrength,
+		DenoiseRadius:        opts.DenoiseRadius,
+		DenoiseChroma:        opts.DenoiseChroma,
 	}
 	return Resolve(opts.Profile, manual, opts.ExplicitRenderFlags)
 }

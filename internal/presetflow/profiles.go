@@ -24,6 +24,7 @@ var availableProfiles = []ProfileInfo{
 	{Name: "jwst_auto_contrast_v1", Description: "Auto stretch, white balance, deeper blacks and stronger shadow contrast"},
 	{Name: "jwst_auto_destripe_v1", Description: "Auto stretch, neutral color, robust detector-column destriping and moderate shadow contrast"},
 	{Name: "jwst_auto_rowcol_v1", Description: "Auto stretch, destriping and conservative broad column-background correction"},
+	{Name: "jwst_auto_denoise_v1", Description: "Auto stretch, conservative destriping, RGB denoising and star-edge protection"},
 }
 
 // Profiles returns a copy of the supported profile catalog.
@@ -109,6 +110,18 @@ func Lookup(name string) (renderflow.Preset, error) {
 			BlackPoint: 0.04, ShadowContrast: 1.20,
 			Destripe: true, DestripeStrength: 0.75, DestripeAxis: "columns", DestripeWindow: 61,
 			RowColCorrect: true, RowColStrength: 0.60, RowColAxis: "columns", RowColWindow: 101, RowColPercentile: 25,
+		}, nil
+	case "jwst_auto_denoise_v1":
+		return renderflow.Preset{
+			Name: "jwst_auto_denoise_v1", Mode: "sqrt",
+			RLow: 0.20, RHigh: 99.7, RGain: 1,
+			GLow: 0.30, GHigh: 99.3, GGain: 1,
+			BLow: 0.20, BHigh: 99.7, BGain: 1,
+			AutoWB: true, GreenSuppress: 0.35, SaveStats: true,
+			AutoStretch: true, AutoStretchTarget: 0.38,
+			BlackPoint: 0.05, ShadowContrast: 1.20,
+			Destripe: true, DestripeStrength: 0.75, DestripeAxis: "columns", DestripeWindow: 61,
+			Denoise: true, DenoiseStrength: 0.55, DenoiseRadius: 2, DenoiseChroma: 0.85,
 		}, nil
 	case "jwst_auto_stars_v1":
 		return renderflow.Preset{
@@ -234,6 +247,32 @@ func Resolve(profile string, cliPreset renderflow.Preset, explicitlySet map[stri
 	if explicitlySet["rowcol-percentile"] {
 		p.RowColPercentile = cliPreset.RowColPercentile
 	}
+	if explicitlySet["denoise"] {
+		// Enabling the filter on an older profile should work immediately,
+		// even though that profile predates the new denoising parameters.
+		wasEnabled := p.Denoise
+		p.Denoise = cliPreset.Denoise
+		if p.Denoise && !wasEnabled {
+			if !explicitlySet["denoise-strength"] && p.DenoiseStrength == 0 {
+				p.DenoiseStrength = 0.55
+			}
+			if !explicitlySet["denoise-radius"] && p.DenoiseRadius == 0 {
+				p.DenoiseRadius = 2
+			}
+			if !explicitlySet["denoise-chroma"] && p.DenoiseChroma == 0 {
+				p.DenoiseChroma = 0.85
+			}
+		}
+	}
+	if explicitlySet["denoise-strength"] {
+		p.DenoiseStrength = cliPreset.DenoiseStrength
+	}
+	if explicitlySet["denoise-radius"] {
+		p.DenoiseRadius = cliPreset.DenoiseRadius
+	}
+	if explicitlySet["denoise-chroma"] {
+		p.DenoiseChroma = cliPreset.DenoiseChroma
+	}
 
 	if err := validate(p); err != nil {
 		return renderflow.Preset{}, fmt.Errorf("profile %q: %w", profile, err)
@@ -282,6 +321,9 @@ func validate(p renderflow.Preset) error {
 		return err
 	}
 	if err := renderflow.ValidateRowCol(p); err != nil {
+		return err
+	}
+	if err := renderflow.ValidateDenoise(p); err != nil {
 		return err
 	}
 	return nil
