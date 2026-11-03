@@ -44,6 +44,11 @@ type Preset struct {
 	DestripeStrength     float64 `json:"destripe_strength"`
 	DestripeAxis         string  `json:"destripe_axis"`
 	DestripeWindow       int     `json:"destripe_window"`
+	RowColCorrect        bool    `json:"rowcol_correct"`
+	RowColStrength       float64 `json:"rowcol_strength"`
+	RowColAxis           string  `json:"rowcol_axis"`
+	RowColWindow         int     `json:"rowcol_window"`
+	RowColPercentile     float64 `json:"rowcol_percentile"`
 }
 
 type GrayImage struct {
@@ -345,6 +350,9 @@ func RenderPresetWithStats(red, green, blue GrayImage, p Preset) (*image.RGBA, C
 	if err := ValidateDestripe(p); err != nil {
 		return nil, ColorStatistics{}, err
 	}
+	if err := ValidateRowCol(p); err != nil {
+		return nil, ColorStatistics{}, err
+	}
 	if p.RGain < 0 || p.GGain < 0 || p.BGain < 0 {
 		return nil, ColorStatistics{}, errors.New("RGB gains must be non-negative")
 	}
@@ -356,6 +364,8 @@ func RenderPresetWithStats(red, green, blue GrayImage, p Preset) (*image.RGBA, C
 	// Correct detector-aligned additive stripes in FITS units, before
 	// selecting normalization bounds or calculating automatic color gains.
 	images, destripeStats := applyDestripe([3]GrayImage{red, green, blue}, p)
+	// Smooth row/column background correction follows high-frequency destriping.
+	images, rowColStats := applyRowColumnBackground(images, p)
 	red, green, blue = images[0], images[1], images[2]
 	stretch := computeStretch(red, green, blue, p)
 	rLo, rHi := stretch.Bounds["red"].LowRaw, stretch.Bounds["red"].HighRaw
@@ -411,6 +421,7 @@ func RenderPresetWithStats(red, green, blue GrayImage, p Preset) (*image.RGBA, C
 		Stars:          starStats,
 		BlackPoint:     newBlackPointStatistics(p),
 		Destripe:       destripeStats,
+		RowCol:         rowColStats,
 	}
 
 	var beforeAcc, afterAcc [3]channelAccumulator

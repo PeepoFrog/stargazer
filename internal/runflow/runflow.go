@@ -72,6 +72,11 @@ func DefaultPreset() renderflow.Preset {
 		DestripeStrength:     0.75,
 		DestripeAxis:         "columns",
 		DestripeWindow:       61,
+		RowColCorrect:        false,
+		RowColStrength:       0.60,
+		RowColAxis:           "columns",
+		RowColWindow:         101,
+		RowColPercentile:     25,
 	}
 }
 
@@ -200,6 +205,13 @@ func RunCandidate(req RunRequest) (Result, error) {
 			ch := stats.Destripe.Channels[name]
 			log.Printf("Destriping %s: measured_lines=%d adjusted_lines=%d pixels=%d rms_raw=%.6g max_raw=%.6g",
 				name, ch.MeasuredLines, ch.AdjustedLines, ch.AdjustedPixels, ch.RMSCorrectionRaw, ch.MaxCorrectionRaw)
+		}
+	}
+	if stats.RowCol.Enabled {
+		log.Printf("Background Row/Column: status=%s axis=%s strength=%.2f window=%d percentile=%.1f", stats.RowCol.Status, stats.RowCol.Axis, stats.RowCol.Strength, stats.RowCol.Window, stats.RowCol.BackgroundPercentile)
+		for _, name := range []string{"red", "green", "blue"} {
+			ch := stats.RowCol.Channels[name]
+			log.Printf("Row/Column %s: measured=%d adjusted=%d pixels=%d rms_raw=%.6g max_raw=%.6g", name, ch.MeasuredLines, ch.AdjustedLines, ch.AdjustedPixels, ch.RMSCorrectionRaw, ch.MaxCorrectionRaw)
 		}
 	}
 	if stats.AutoStretch.Enabled {

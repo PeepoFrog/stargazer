@@ -41,6 +41,11 @@ type Options struct {
 	DestripeStrength     float64
 	DestripeAxis         string
 	DestripeWindow       int
+	RowColCorrect        bool
+	RowColStrength       float64
+	RowColAxis           string
+	RowColWindow         int
+	RowColPercentile     float64
 
 	RLow  float64
 	RHigh float64
@@ -87,6 +92,11 @@ func MustParseOptions() Options {
 	destripeStrength := flag.Float64("destripe-strength", 0.75, "destriping strength (0..1)")
 	destripeAxis := flag.String("destripe-axis", "columns", "stripe orientation: columns, rows, both")
 	destripeWindow := flag.Int("destripe-window", 61, "odd local background window in pixels (7..201)")
+	rowColCorrect := flag.Bool("rowcol-correct", false, "remove broad row/column background bias from FITS")
+	rowColStrength := flag.Float64("rowcol-strength", 0.60, "row/column correction strength (0..1)")
+	rowColAxis := flag.String("rowcol-axis", "columns", "row/column bias axis: columns, rows, both")
+	rowColWindow := flag.Int("rowcol-window", 101, "odd smoothing window in pixels (21..501)")
+	rowColPercentile := flag.Float64("rowcol-percentile", 25, "low background quantile (5..45)")
 
 	rLow := flag.Float64("r-low", 0.20, "red lower percentile")
 	rHigh := flag.Float64("r-high", 99.7, "red upper percentile")
@@ -138,6 +148,11 @@ func MustParseOptions() Options {
 		DestripeStrength:     *destripeStrength,
 		DestripeAxis:         *destripeAxis,
 		DestripeWindow:       *destripeWindow,
+		RowColCorrect:        *rowColCorrect,
+		RowColStrength:       *rowColStrength,
+		RowColAxis:           *rowColAxis,
+		RowColWindow:         *rowColWindow,
+		RowColPercentile:     *rowColPercentile,
 
 		RLow:  *rLow,
 		RHigh: *rHigh,

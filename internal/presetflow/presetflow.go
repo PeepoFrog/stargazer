@@ -33,6 +33,11 @@ func Build(opts cli.Options) (renderflow.Preset, error) {
 		DestripeStrength:     opts.DestripeStrength,
 		DestripeAxis:         opts.DestripeAxis,
 		DestripeWindow:       opts.DestripeWindow,
+		RowColCorrect:        opts.RowColCorrect,
+		RowColStrength:       opts.RowColStrength,
+		RowColAxis:           opts.RowColAxis,
+		RowColWindow:         opts.RowColWindow,
+		RowColPercentile:     opts.RowColPercentile,
 	}
 	return Resolve(opts.Profile, manual, opts.ExplicitRenderFlags)
 }

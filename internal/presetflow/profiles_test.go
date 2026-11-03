@@ -9,8 +9,8 @@ import (
 
 func TestProfilesAreAvailable(t *testing.T) {
 	got := Profiles()
-	if len(got) != 8 {
-		t.Fatalf("wanted 8 profiles, got %d", len(got))
+	if len(got) != 9 {
+		t.Fatalf("wanted 9 profiles, got %d", len(got))
 	}
 	for _, item := range got {
 		p, err := Lookup(item.Name)
@@ -204,5 +204,22 @@ func TestDestripeProfileAndOverrides(t *testing.T) {
 	p, err = Resolve("jwst_auto_destripe_v1", renderflow.Preset{Destripe: false}, map[string]bool{"destripe": true})
 	if err != nil || p.Destripe {
 		t.Fatalf("cannot disable destriping: %+v %v", p, err)
+	}
+}
+
+func TestRowColProfileOverrides(t *testing.T) {
+	p, err := Lookup("jwst_auto_rowcol_v1")
+	if err != nil || !p.RowColCorrect || !p.Destripe || p.RowColAxis != "columns" || p.RowColWindow != 101 || p.RowColStrength != 0.60 {
+		t.Fatalf("unexpected new profile: %+v %v", p, err)
+	}
+	manual := renderflow.Preset{RowColCorrect: false, RowColStrength: 0.3, RowColWindow: 61, RowColAxis: "rows", RowColPercentile: 35}
+	overrides := map[string]bool{"rowcol-correct": true, "rowcol-strength": true, "rowcol-window": true, "rowcol-axis": true, "rowcol-percentile": true}
+	p, err = Resolve("jwst_auto_rowcol_v1", manual, overrides)
+	if err != nil || p.RowColCorrect || p.RowColStrength != 0.3 || p.RowColAxis != "rows" || p.RowColWindow != 61 || p.RowColPercentile != 35 {
+		t.Fatalf("overrides failed %+v %v", p, err)
+	}
+	manual.RowColWindow = 42
+	if _, err = Resolve("jwst_auto_rowcol_v1", manual, overrides); err == nil {
+		t.Fatal("invalid window accepted")
 	}
 }

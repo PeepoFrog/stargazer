@@ -41,6 +41,11 @@ func main() {
 		destripeStrength     = flag.Float64("destripe-strength", 0.75, "destriping strength (0..1)")
 		destripeAxis         = flag.String("destripe-axis", "columns", "stripe orientation: columns, rows, both")
 		destripeWindow       = flag.Int("destripe-window", 61, "odd background window (7..201)")
+		rowColCorrect        = flag.Bool("rowcol-correct", false, "correct broad background gradients by row or column")
+		rowColStrength       = flag.Float64("rowcol-strength", 0.60, "broad background correction strength (0..1)")
+		rowColAxis           = flag.String("rowcol-axis", "columns", "background correction axis: columns, rows, both")
+		rowColWindow         = flag.Int("rowcol-window", 101, "odd smoothing window in pixels (21..501)")
+		rowColPercentile     = flag.Float64("rowcol-percentile", 25, "background percentile (5..45)")
 
 		rLow  = flag.Float64("r-low", 0.20, "red lower percentile")
 		rHigh = flag.Float64("r-high", 99.7, "red upper percentile")
@@ -134,6 +139,11 @@ func main() {
 		DestripeStrength:     *destripeStrength,
 		DestripeAxis:         *destripeAxis,
 		DestripeWindow:       *destripeWindow,
+		RowColCorrect:        *rowColCorrect,
+		RowColStrength:       *rowColStrength,
+		RowColAxis:           *rowColAxis,
+		RowColWindow:         *rowColWindow,
+		RowColPercentile:     *rowColPercentile,
 	}
 
 	explicit := make(map[string]bool)
@@ -142,7 +152,7 @@ func main() {
 	if err != nil {
 		log.Fatalf("resolve render profile: %v", err)
 	}
-	log.Printf("Rendering with preset=%q mode=%s auto_wb=%t green_suppress=%.2f auto_stretch=%t background_neutralize=%t star_preserve=%t black_point=%.3f shadow_contrast=%.2f destripe=%t axis=%s strength=%.2f window=%d", preset.Name, preset.Mode, preset.AutoWB, preset.GreenSuppress, preset.AutoStretch, preset.BackgroundNeutralize, preset.StarPreserve, preset.BlackPoint, preset.ShadowContrast, preset.Destripe, preset.DestripeAxis, preset.DestripeStrength, preset.DestripeWindow)
+	log.Printf("Rendering preset=%q mode=%s auto_wb=%t auto_stretch=%t bg=%t destripe=%t rowcol=%t axis=%s strength=%.2f window=%d", preset.Name, preset.Mode, preset.AutoWB, preset.AutoStretch, preset.BackgroundNeutralize, preset.Destripe, preset.RowColCorrect, preset.RowColAxis, preset.RowColStrength, preset.RowColWindow)
 
 	req, err := runflow.BuildRequestFromCatalogCandidate(*source, rec, *outDir, preset)
 	if err != nil {

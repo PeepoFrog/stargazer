@@ -23,6 +23,7 @@ var availableProfiles = []ProfileInfo{
 	{Name: "jwst_auto_stars_v1", Description: "Auto stretch and white balance with compact-source color preservation, no background correction"},
 	{Name: "jwst_auto_contrast_v1", Description: "Auto stretch, white balance, deeper blacks and stronger shadow contrast"},
 	{Name: "jwst_auto_destripe_v1", Description: "Auto stretch, neutral color, robust detector-column destriping and moderate shadow contrast"},
+	{Name: "jwst_auto_rowcol_v1", Description: "Auto stretch, destriping and conservative broad column-background correction"},
 }
 
 // Profiles returns a copy of the supported profile catalog.
@@ -96,6 +97,18 @@ func Lookup(name string) (renderflow.Preset, error) {
 			AutoStretch: true, AutoStretchTarget: 0.40,
 			BlackPoint: 0.04, ShadowContrast: 1.20,
 			Destripe: true, DestripeStrength: 0.75, DestripeAxis: "columns", DestripeWindow: 61,
+		}, nil
+	case "jwst_auto_rowcol_v1":
+		return renderflow.Preset{
+			Name: "jwst_auto_rowcol_v1", Mode: "sqrt",
+			RLow: 0.20, RHigh: 99.7, RGain: 1,
+			GLow: 0.30, GHigh: 99.3, GGain: 1,
+			BLow: 0.20, BHigh: 99.7, BGain: 1,
+			AutoWB: true, GreenSuppress: 0.35, SaveStats: true,
+			AutoStretch: true, AutoStretchTarget: 0.40,
+			BlackPoint: 0.04, ShadowContrast: 1.20,
+			Destripe: true, DestripeStrength: 0.75, DestripeAxis: "columns", DestripeWindow: 61,
+			RowColCorrect: true, RowColStrength: 0.60, RowColAxis: "columns", RowColWindow: 101, RowColPercentile: 25,
 		}, nil
 	case "jwst_auto_stars_v1":
 		return renderflow.Preset{
@@ -206,6 +219,21 @@ func Resolve(profile string, cliPreset renderflow.Preset, explicitlySet map[stri
 	if explicitlySet["destripe-window"] {
 		p.DestripeWindow = cliPreset.DestripeWindow
 	}
+	if explicitlySet["rowcol-correct"] {
+		p.RowColCorrect = cliPreset.RowColCorrect
+	}
+	if explicitlySet["rowcol-strength"] {
+		p.RowColStrength = cliPreset.RowColStrength
+	}
+	if explicitlySet["rowcol-axis"] {
+		p.RowColAxis = cliPreset.RowColAxis
+	}
+	if explicitlySet["rowcol-window"] {
+		p.RowColWindow = cliPreset.RowColWindow
+	}
+	if explicitlySet["rowcol-percentile"] {
+		p.RowColPercentile = cliPreset.RowColPercentile
+	}
 
 	if err := validate(p); err != nil {
 		return renderflow.Preset{}, fmt.Errorf("profile %q: %w", profile, err)
@@ -251,6 +279,9 @@ func validate(p renderflow.Preset) error {
 		return err
 	}
 	if err := renderflow.ValidateDestripe(p); err != nil {
+		return err
+	}
+	if err := renderflow.ValidateRowCol(p); err != nil {
 		return err
 	}
 	return nil
