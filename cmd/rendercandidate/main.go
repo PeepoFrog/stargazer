@@ -7,6 +7,7 @@ import (
 	"strings"
 
 	"github.com/PeepFrog/datastsciparser/internal/catalogdb"
+	"github.com/PeepFrog/datastsciparser/internal/multifilter"
 	"github.com/PeepFrog/datastsciparser/internal/presetflow"
 	"github.com/PeepFrog/datastsciparser/internal/renderflow"
 	"github.com/PeepFrog/datastsciparser/internal/runflow"
@@ -51,6 +52,17 @@ func main() {
 		denoiseRadius        = flag.Int("denoise-radius", 2, "denoise neighborhood radius (1..3)")
 		denoiseChroma        = flag.Float64("denoise-chroma", 0.85, "relative chroma denoise strength (0..1)")
 
+		multiFilters      = flag.Bool("multi-filters", false, "combine all compatible JWST/MIRI filters into RGB using WCS alignment")
+		listFilters       = flag.Bool("list-filters", false, "show all FITS filters for target observation (multi-filter catalog)")
+		compositeMode     = flag.String("composite-mode", "grouped", "multi-filter mixing: grouped, luminance_rgb")
+		geometry          = flag.String("geometry", "reproject", "multi-filter geometry: reproject, strict, size (unsafe)")
+		referenceFilter   = flag.String("reference-filter", "", "multi-filter WCS reference, e.g. F770W")
+		observation       = flag.String("observation", "", "multi-filter observation family override")
+		redFilters        = flag.String("red-filters", "", "manual red filters comma-separated")
+		greenFilters      = flag.String("green-filters", "", "manual green filters comma-separated")
+		blueFilters       = flag.String("blue-filters", "", "manual blue filters comma-separated")
+		luminanceStrength = flag.Float64("luminance-strength", 0.70, "multi-filter luminance injection (0..1)")
+
 		rLow  = flag.Float64("r-low", 0.20, "red lower percentile")
 		rHigh = flag.Float64("r-high", 99.7, "red upper percentile")
 		gLow  = flag.Float64("g-low", 0.30, "green lower percentile")
@@ -69,6 +81,77 @@ func main() {
 	if strings.TrimSpace(*target) == "" {
 		log.Fatal("missing required -target")
 	}
+
+	// Profile resolution is shared, but multi-filter compositing is opt-in.
+	manual := renderflow.Preset{
+		Name:                 *presetName,
+		Mode:                 *mode,
+		RLow:                 *rLow,
+		RHigh:                *rHigh,
+		RGain:                *rGain,
+		GLow:                 *gLow,
+		GHigh:                *gHigh,
+		GGain:                *gGain,
+		BLow:                 *bLow,
+		BHigh:                *bHigh,
+		BGain:                *bGain,
+		AutoWB:               *autoWB,
+		GreenSuppress:        *greenSuppress,
+		SaveStats:            *saveStats,
+		AutoStretch:          *autoStretch,
+		AutoStretchTarget:    *autoStretchTarget,
+		BackgroundNeutralize: *backgroundNeutralize,
+		BackgroundStrength:   *backgroundStrength,
+		StarPreserve:         *starPreserve,
+		StarStrength:         *starStrength,
+		BlackPoint:           *blackPoint,
+		ShadowContrast:       *shadowContrast,
+		Destripe:             *destripe,
+		DestripeStrength:     *destripeStrength,
+		DestripeAxis:         *destripeAxis,
+		DestripeWindow:       *destripeWindow,
+		RowColCorrect:        *rowColCorrect,
+		RowColStrength:       *rowColStrength,
+		RowColAxis:           *rowColAxis,
+		RowColWindow:         *rowColWindow,
+		RowColPercentile:     *rowColPercentile,
+		Denoise:              *denoise,
+		DenoiseStrength:      *denoiseStrength,
+		DenoiseRadius:        *denoiseRadius,
+		DenoiseChroma:        *denoiseChroma,
+	}
+
+	explicit := make(map[string]bool)
+	flag.Visit(func(f *flag.Flag) { explicit[f.Name] = true })
+	preset, err := presetflow.Resolve(*profile, manual, explicit)
+	if err != nil {
+		log.Fatalf("resolve render profile: %v", err)
+	}
+
+	if !*multiFilters && !*listFilters {
+		for _, name := range []string{"composite-mode", "geometry", "reference-filter", "observation", "red-filters", "green-filters", "blue-filters", "luminance-strength"} {
+			if explicit[name] {
+				log.Fatalf("-%s requires -multi-filters", name)
+			}
+		}
+	} else {
+		multiOpts, err := makeMultiFilterOptions(multiCLIConfig{
+			Source: *source, Target: *target, OutputDir: *outDir,
+			ProfileName: *profile, Preset: preset, Explicit: explicit,
+			Mode: *compositeMode, Geometry: *geometry, Reference: *referenceFilter,
+			Observation: *observation,
+			Red:         *redFilters, Green: *greenFilters, Blue: *blueFilters,
+			LuminanceStrength: *luminanceStrength, ListFilters: *listFilters,
+		})
+		if err != nil {
+			log.Fatalf("multi-filter options: %v", err)
+		}
+		if err := multifilter.Run(multiOpts); err != nil {
+			log.Fatalf("multi-filter render: %v", err)
+		}
+		return
+	}
+	log.Printf("Rendering preset=%q mode=%s auto_wb=%t auto_stretch=%t bg=%t destripe=%t rowcol=%t axis=%s strength=%.2f window=%d", preset.Name, preset.Mode, preset.AutoWB, preset.AutoStretch, preset.BackgroundNeutralize, preset.Destripe, preset.RowColCorrect, preset.RowColAxis, preset.RowColStrength, preset.RowColWindow)
 
 	dbPath, err := userdatapath.CatalogDBPath(*source)
 	if err != nil {
@@ -115,52 +198,6 @@ func main() {
 		rec.BlueFilter,
 		rec.BlueDataURL,
 	)
-
-	manual := renderflow.Preset{
-		Name:                 *presetName,
-		Mode:                 *mode,
-		RLow:                 *rLow,
-		RHigh:                *rHigh,
-		RGain:                *rGain,
-		GLow:                 *gLow,
-		GHigh:                *gHigh,
-		GGain:                *gGain,
-		BLow:                 *bLow,
-		BHigh:                *bHigh,
-		BGain:                *bGain,
-		AutoWB:               *autoWB,
-		GreenSuppress:        *greenSuppress,
-		SaveStats:            *saveStats,
-		AutoStretch:          *autoStretch,
-		AutoStretchTarget:    *autoStretchTarget,
-		BackgroundNeutralize: *backgroundNeutralize,
-		BackgroundStrength:   *backgroundStrength,
-		StarPreserve:         *starPreserve,
-		StarStrength:         *starStrength,
-		BlackPoint:           *blackPoint,
-		ShadowContrast:       *shadowContrast,
-		Destripe:             *destripe,
-		DestripeStrength:     *destripeStrength,
-		DestripeAxis:         *destripeAxis,
-		DestripeWindow:       *destripeWindow,
-		RowColCorrect:        *rowColCorrect,
-		RowColStrength:       *rowColStrength,
-		RowColAxis:           *rowColAxis,
-		RowColWindow:         *rowColWindow,
-		RowColPercentile:     *rowColPercentile,
-		Denoise:              *denoise,
-		DenoiseStrength:      *denoiseStrength,
-		DenoiseRadius:        *denoiseRadius,
-		DenoiseChroma:        *denoiseChroma,
-	}
-
-	explicit := make(map[string]bool)
-	flag.Visit(func(f *flag.Flag) { explicit[f.Name] = true })
-	preset, err := presetflow.Resolve(*profile, manual, explicit)
-	if err != nil {
-		log.Fatalf("resolve render profile: %v", err)
-	}
-	log.Printf("Rendering preset=%q mode=%s auto_wb=%t auto_stretch=%t bg=%t destripe=%t rowcol=%t axis=%s strength=%.2f window=%d", preset.Name, preset.Mode, preset.AutoWB, preset.AutoStretch, preset.BackgroundNeutralize, preset.Destripe, preset.RowColCorrect, preset.RowColAxis, preset.RowColStrength, preset.RowColWindow)
 
 	req, err := runflow.BuildRequestFromCatalogCandidate(*source, rec, *outDir, preset)
 	if err != nil {
