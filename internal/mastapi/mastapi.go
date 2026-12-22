@@ -22,6 +22,8 @@ type Request struct {
 	Page              int            `json:"page,omitempty"`
 	RemoveNullColumns bool           `json:"removenullcolumns,omitempty"`
 	RemoveCache       bool           `json:"removecache,omitempty"`
+	Timeout           int            `json:"timeout,omitempty"`
+	CacheBreaker      string         `json:"cachebreaker,omitempty"`
 }
 
 type Response struct {
@@ -148,6 +150,16 @@ func freeTextFilter(param, pattern string) map[string]any {
 	}
 }
 
+type httpStatusError struct {
+	code   int
+	status string
+	body   string
+}
+
+func (e *httpStatusError) Error() string {
+	return fmt.Sprintf("invoke status %s: %s", e.status, e.body)
+}
+
 func invoke(client *http.Client, reqObj any, out any, verbose bool) error {
 	raw, err := json.Marshal(reqObj)
 	if err != nil {
@@ -181,7 +193,7 @@ func invoke(client *http.Client, reqObj any, out any, verbose bool) error {
 	}
 
 	if resp.StatusCode != http.StatusOK {
-		return fmt.Errorf("invoke status %s: %s", resp.Status, string(body))
+		return &httpStatusError{code: resp.StatusCode, status: resp.Status, body: string(body)}
 	}
 
 	if err := json.Unmarshal(body, out); err != nil {

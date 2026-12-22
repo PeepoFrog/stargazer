@@ -237,10 +237,11 @@ func (s *Store) HasCompletedSync() (bool, string, error) {
 }
 
 func (s *Store) UpsertProducts(records []ProductRecord) error {
-	if len(records) == 0 {
-		return nil
-	}
+	return s.UpsertProductsWithMeta(records, nil)
+}
 
+// UpsertProductsWithMeta commits products and their checkpoint atomically.
+func (s *Store) UpsertProductsWithMeta(records []ProductRecord, meta map[string]string) error {
 	tx, err := s.db.Begin()
 	if err != nil {
 		return fmt.Errorf("begin upsert products tx: %w", err)
@@ -292,6 +293,11 @@ ON CONFLICT(row_key) DO UPDATE SET
 		}
 	}
 
+	for key, value := range meta {
+		if _, err := tx.Exec(`INSERT INTO catalog_meta(key,value) VALUES(?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value`, key, value); err != nil {
+			return fmt.Errorf("store checkpoint %q: %w", key, err)
+		}
+	}
 	if err := tx.Commit(); err != nil {
 		return fmt.Errorf("commit upsert products: %w", err)
 	}

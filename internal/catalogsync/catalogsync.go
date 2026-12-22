@@ -1,11 +1,13 @@
 package catalogsync
 
 import (
+	"encoding/json"
 	"errors"
 	"fmt"
 	"log"
 	"net/http"
 	"sort"
+	"strconv"
 	"strings"
 	"time"
 
@@ -17,6 +19,7 @@ import (
 
 type Options struct {
 	PageSize          int
+	StartPage         int
 	TargetBatchSize   int
 	AllowCalFits      bool
 	AllowSingleFilter bool
@@ -62,45 +65,19 @@ func SyncFresh(
 	}
 	defer store.Close()
 
-	startedAt := time.Now().UTC()
+	cp, err := loadCheckpoint(store, cfg, pageSize, opts.StartPage)
+	if err != nil {
+		return Result{}, err
+	}
+	startedAt := cp.StartedAt
+	log.Printf("sync resume source=%s next_page=%d pages=%d rows_fetched=%d rows_stored=%d fetch_done=%t", cfg.Name, cp.NextPage, cp.PagesFetched, cp.RowsFetched, cp.RowsStored, cp.FetchDone)
 
-	if err := store.SetMeta("sync.started_at", startedAt.Format(time.RFC3339)); err != nil {
-		return Result{}, err
-	}
-	if err := store.SetMeta("sync.completed_at", ""); err != nil {
-		return Result{}, err
-	}
-	if err := store.SetMeta("sync.source", cfg.Name); err != nil {
-		return Result{}, err
-	}
-	if err := store.SetMeta("sync.page_size", fmt.Sprintf("%d", pageSize)); err != nil {
-		return Result{}, err
-	}
-
-	var (
-		pagesFetched int
-		rowsFetched  int
-		rowsStored   int
-	)
-
-	for page := 1; ; page++ {
-		rows, err := mastapi.SearchImagesCatalog(
-			client,
-			cfg,
-			page,
-			pageSize,
-			opts.DebugSelection,
-		)
+	for !cp.FetchDone {
+		page := cp.NextPage
+		rows, err := mastapi.SearchImagesCatalogSync(client, cfg, page, pageSize, cp.CacheKey, opts.DebugSelection)
 		if err != nil {
 			return Result{}, fmt.Errorf("fetch catalog page=%d: %w", page, err)
 		}
-		if len(rows) == 0 {
-			break
-		}
-
-		pagesFetched++
-		rowsFetched += len(rows)
-
 		records := make([]catalogdb.ProductRecord, 0, len(rows))
 		for _, row := range rows {
 			rec, err := catalogdb.NewProductRecord(cfg.Name, row)
@@ -112,25 +89,19 @@ func SyncFresh(
 			}
 			records = append(records, rec)
 		}
-
-		if err := store.UpsertProducts(records); err != nil {
-			return Result{}, fmt.Errorf("store products page=%d: %w", page, err)
+		if len(rows) > 0 {
+			cp.PagesFetched++
 		}
-		rowsStored += len(records)
-
-		log.Printf(
-			"sync fetch page=%d rows_fetched=%d rows_stored=%d total_fetched=%d total_stored=%d",
-			page,
-			len(rows),
-			len(records),
-			rowsFetched,
-			rowsStored,
-		)
-
-		if len(rows) < pageSize {
-			break
+		cp.RowsFetched += len(rows)
+		cp.RowsStored += len(records)
+		cp.NextPage++
+		cp.FetchDone = len(rows) < pageSize
+		if err := saveCheckpoint(store, cp, records); err != nil {
+			return Result{}, fmt.Errorf("store products and checkpoint page=%d: %w", page, err)
 		}
+		log.Printf("sync fetch page=%d rows_fetched=%d rows_stored=%d total_fetched=%d total_stored=%d", page, len(rows), len(records), cp.RowsFetched, cp.RowsStored)
 	}
+	pagesFetched, rowsFetched, rowsStored := cp.PagesFetched, cp.RowsFetched, cp.RowsStored
 
 	if err := store.ClearCandidates(cfg.Name); err != nil {
 		return Result{}, err
@@ -197,9 +168,6 @@ func SyncFresh(
 	}
 
 	completedAt := time.Now().UTC()
-	if err := store.SetMeta("sync.completed_at", completedAt.Format(time.RFC3339)); err != nil {
-		return Result{}, err
-	}
 	if err := store.SetMeta("sync.targets_total", fmt.Sprintf("%d", targetsTotal)); err != nil {
 		return Result{}, err
 	}
@@ -216,6 +184,10 @@ func SyncFresh(
 		return Result{}, err
 	}
 
+	if err := store.SetMeta("sync.completed_at", completedAt.Format(time.RFC3339)); err != nil {
+		return Result{}, err
+	}
+
 	return Result{
 		DBPath:            dbPath,
 		Source:            cfg.Name,
@@ -228,6 +200,69 @@ func SyncFresh(
 		StartedAt:         startedAt,
 		CompletedAt:       completedAt,
 	}, nil
+}
+
+const checkpointKey = "sync.checkpoint.v1"
+
+type checkpoint struct {
+	Source, Collection, Instrument, CacheKey                  string
+	PageSize, NextPage, PagesFetched, RowsFetched, RowsStored int
+	FetchDone                                                 bool
+	StartedAt                                                 time.Time
+}
+
+func saveCheckpoint(store *catalogdb.Store, cp checkpoint, records []catalogdb.ProductRecord) error {
+	raw, err := json.Marshal(cp)
+	if err != nil {
+		return err
+	}
+	return store.UpsertProductsWithMeta(records, map[string]string{checkpointKey: string(raw), "sync.started_at": cp.StartedAt.Format(time.RFC3339), "sync.source": cp.Source, "sync.page_size": strconv.Itoa(cp.PageSize), "sync.completed_at": ""})
+}
+
+func loadCheckpoint(store *catalogdb.Store, cfg rgb_configs.SourceConfig, pageSize, startPage int) (checkpoint, error) {
+	raw, ok, err := store.GetMeta(checkpointKey)
+	if err != nil {
+		return checkpoint{}, err
+	}
+	if ok {
+		var cp checkpoint
+		if err := json.Unmarshal([]byte(raw), &cp); err != nil {
+			return cp, err
+		}
+		if cp.Source != cfg.Name || cp.Collection != cfg.ObsCollection || cp.Instrument != cfg.InstrumentPattern || cp.PageSize != pageSize {
+			return cp, fmt.Errorf("checkpoint query or page size differs; resume with original source and -page-size %d", cp.PageSize)
+		}
+		if startPage != 0 && startPage != cp.NextPage {
+			return cp, fmt.Errorf("checkpoint already exists at page %d; omit -start-page", cp.NextPage)
+		}
+		if cp.NextPage < 1 || cp.CacheKey == "" {
+			return cp, fmt.Errorf("invalid sync checkpoint")
+		}
+		return cp, nil
+	}
+	now := time.Now().UTC()
+	cp := checkpoint{Source: cfg.Name, Collection: cfg.ObsCollection, Instrument: cfg.InstrumentPattern, CacheKey: now.Format(time.RFC3339Nano), PageSize: pageSize, NextPage: 1, StartedAt: now}
+	if startPage > 1 {
+		source, _, err := store.GetMeta("sync.source")
+		if err != nil {
+			return cp, err
+		}
+		size, _, err := store.GetMeta("sync.page_size")
+		if err != nil {
+			return cp, err
+		}
+		count, err := store.ProductCount(cfg.Name)
+		if err != nil {
+			return cp, err
+		}
+		expected := (startPage - 1) * pageSize
+		if source != cfg.Name || size != strconv.Itoa(pageSize) || count != expected {
+			return cp, fmt.Errorf("legacy resume refused: source=%q page-size=%q unique rows=%d; expected source=%q page-size=%d rows=%d; omit -start-page to replay from page 1", source, size, count, cfg.Name, pageSize, expected)
+		}
+		cp.NextPage, cp.PagesFetched, cp.RowsFetched, cp.RowsStored = startPage, startPage-1, expected, expected
+		log.Printf("sync legacy resume at page=%d: using verified local row count; remote pagination may have changed", startPage)
+	}
+	return cp, saveCheckpoint(store, cp, nil)
 }
 
 func buildCandidateRecord(

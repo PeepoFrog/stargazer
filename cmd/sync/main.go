@@ -15,6 +15,7 @@ import (
 
 func main() {
 	var (
+		startPage         = flag.Int("start-page", 0, "one-time legacy resume page (0 = automatic)")
 		source            = flag.String("source", "jwst", "data source: jwst|hst")
 		force             = flag.Bool("force", false, "delete existing synced DB and rebuild from scratch")
 		pageSize          = flag.Int("page-size", 300, "page size for MAST catalog sync")
@@ -24,6 +25,9 @@ func main() {
 		debugSelection    = flag.Bool("debug-selection", false, "enable verbose selection logs")
 	)
 	flag.Parse()
+	if *startPage < 0 || (*force && *startPage > 0) || *pageSize <= 0 {
+		log.Fatal("invalid -start-page, -force or -page-size combination")
+	}
 
 	cfg, err := rgb_configs.GetSourceConfig(*source)
 	if err != nil {
@@ -68,6 +72,7 @@ func main() {
 		cfg,
 		catalogsync.Options{
 			PageSize:          *pageSize,
+			StartPage:         *startPage,
 			TargetBatchSize:   *targetBatchSize,
 			AllowCalFits:      *allowCalFits,
 			AllowSingleFilter: *allowSingleFilter,
